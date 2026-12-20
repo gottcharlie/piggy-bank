@@ -1,5 +1,5 @@
 /* 轻记账 Service Worker：离线缓存应用外壳，数据全部保存在本机 localStorage */
-const CACHE = "pwa-ledger-v6";
+const CACHE = "pwa-ledger-v0";
 const ASSETS = [
   "./",
   "./index.html",

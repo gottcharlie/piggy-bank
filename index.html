@@ -38,9 +38,10 @@ svg{display:block;}
 /* ============ 应用容器（手机宽度居中） ============ */
 .app{max-width:480px;margin:0 auto;min-height:100dvh;background:var(--bg);position:relative;box-shadow:0 0 44px rgba(17,24,39,.10);}
 .app-header{
-  position:sticky;top:0;z-index:20;height:52px;display:flex;align-items:center;gap:10px;
-  padding:0 16px;padding-top:env(safe-area-inset-top);
-  background:rgba(245,246,248,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  position:sticky;top:0;z-index:20;min-height:52px;display:flex;align-items:center;gap:10px;
+  /* 独立 PWA 全屏时顶部预留 iOS 状态栏/刘海安全区；普通浏览器 env 为 0，仍保持约 52px 高 */
+  padding:calc(env(safe-area-inset-top,0px) + 6px) 16px 6px;
+  background:rgba(245,246,248,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border-bottom:1px solid var(--line);
 }
 .app-header h1{font-size:17px;font-weight:800;letter-spacing:.2px;margin:0;cursor:pointer;display:flex;align-items:center;min-width:0;}
@@ -138,11 +139,28 @@ body[data-route="records"] main{padding-bottom:calc(152px + env(safe-area-inset-
 
 /* 预算编辑弹层：类别预算行 */
 .b-cat-row{display:flex;gap:8px;align-items:center;margin-top:8px;}
-.b-cat-row .b-cat-name{flex:1.2;min-width:0;}
-.b-cat-row .b-cat-amt{flex:1;min-width:0;}
-.b-cat-del{flex:none;width:52px;height:46px;border-radius:11px;background:#FEF2F2;color:var(--danger);font-size:13px;font-weight:600;}
+.b-cat-row .b-cat-name{flex:1.35;min-width:0;}
+.b-cat-row .b-cat-amt{flex:0.9;min-width:0;}
+.b-cat-del{flex:none;width:48px;height:46px;border-radius:11px;background:#FEF2F2;color:var(--danger);font-size:12.5px;font-weight:600;}
 .btn-add-cat{width:100%;height:44px;margin-top:10px;border:1.5px dashed #CBD5E1;border-radius:12px;color:var(--brand);font-size:14px;font-weight:600;background:transparent;}
 .btn-add-cat:active{background:#F8FAFA;}
+
+/* 预算卡：长期默认 / 本月临时 / 本月已设 来源标签 */
+.budget-head .budget-src{flex:none;font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 8px;line-height:1.5;white-space:nowrap;}
+.budget-src.src-default{background:var(--brand-soft);color:var(--brand-dark);}
+.budget-src.src-temp{background:var(--amber-soft);color:#B45309;}
+.budget-src.src-custom{background:#EEF1F4;color:var(--ink-2);}
+/* 总预算小于分类预算合计时的配置矛盾提示（不报错、不阻断） */
+.budget-warn{margin-top:10px;font-size:12px;line-height:1.55;color:var(--warn);background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:7px 10px;}
+/* 预算编辑弹层：生效范围 / 总预算自动合计 / 分类下拉 / 恢复长期默认 */
+.scope-tip{font-size:12px;color:var(--ink-3);line-height:1.6;margin:8px 2px 0;}
+.total-auto-row{display:flex;align-items:center;gap:10px;margin-top:8px;}
+.total-auto-row .auto-state{flex:1;min-width:0;font-size:12px;color:var(--ink-3);line-height:1.45;}
+.link-btn{flex:none;height:34px;padding:0 12px;border-radius:9px;background:#EEF2F6;color:var(--brand);font-size:12.5px;font-weight:700;white-space:nowrap;}
+.link-btn:active{background:#E2E8F0;}
+.b-cat-row select.b-cat-name{padding-right:28px;font-size:14px;}
+.btn-ghost-mini{width:100%;height:42px;border-radius:12px;color:var(--ink-2);font-size:14px;font-weight:600;margin-top:10px;background:#F8FAFA;border:1px solid var(--line);}
+.btn-ghost-mini:active{background:#F1F3F5;}
 
 /* 分类管理弹层（纯文字列表，无类别图标） */
 .cat-manage-btn{margin-top:2px;}
@@ -379,6 +397,27 @@ function normalizeCategories(c) {
   });
   return out;
 }
+/* 长期默认预算：state.budgetDefaults = { CNY: { total:Number, cats:{类别:金额}, updatedAt } }
+   仅按币种存一份，作为未单独设置月份的跨月默认；旧数据无此字段时按空处理，不影响月度预算。 */
+function normalizeBudgetDefaults(bd) {
+  var out = {};
+  if (!bd || typeof bd !== "object") return out;
+  CUR_ORDER.forEach(function (c) {
+    var v = bd[c];
+    if (!v || typeof v !== "object") return;
+    var total = Number(v.total);
+    var srcCats = (v.cats && typeof v.cats === "object") ? v.cats : {};
+    var cleanCats = {};
+    Object.keys(srcCats).forEach(function (k) {
+      var amt = Number(srcCats[k]);
+      if (k && amt > 0) cleanCats[k] = round2(amt);
+    });
+    if (total > 0 || Object.keys(cleanCats).length) {
+      out[c] = { total: total > 0 ? round2(total) : 0, cats: cleanCats, updatedAt: Number(v.updatedAt) || 0 };
+    }
+  });
+  return out;
+}
 function customCats(kind) {
   return (state.categories && Array.isArray(state.categories[kind])) ? state.categories[kind] : [];
 }
@@ -455,7 +494,7 @@ function toast(msg) {
 }
 
 /* ---------- 数据持久化 ---------- */
-function emptyState() { return { records: [], budgets: {}, accounts: [], categories: { expense: [], income: [] } }; }
+function emptyState() { return { records: [], budgets: {}, accounts: [], categories: { expense: [], income: [] }, budgetDefaults: {} }; }
 function loadState() {
   try {
     var raw = localStorage.getItem(STORE_KEY);
@@ -466,7 +505,8 @@ function loadState() {
       records: d.records,
       budgets: d.budgets && typeof d.budgets === "object" ? d.budgets : {},
       accounts: Array.isArray(d.accounts) ? d.accounts : [],
-      categories: normalizeCategories(d.categories)
+      categories: normalizeCategories(d.categories),
+      budgetDefaults: normalizeBudgetDefaults(d.budgetDefaults)
     };
   } catch (e) { return seedState(); }
 }
@@ -517,7 +557,7 @@ function seedState() {
   mkBudgets["CNY" + CAT_SUFFIX] = { "餐饮": 1500, "交通": 300 };
   budgets[mk] = mkBudgets;
   budgets[monthKey(lm.y, lm.m)] = { CNY: 5000 };
-  return { records: records, budgets: budgets, accounts: accounts, categories: { expense: [], income: [] } };
+  return { records: records, budgets: budgets, accounts: accounts, categories: { expense: [], income: [] }, budgetDefaults: {} };
 }
 
 /* ---------- 路由 ---------- */
@@ -597,6 +637,56 @@ function orderedCatKeys(cats) {
   return out;
 }
 
+/* ---------- 长期 / 临时预算解析（月度层优先，缺失则继承长期默认） ---------- */
+function defaultBudget(c) {
+  return (state.budgetDefaults && state.budgetDefaults[c]) || null;
+}
+function hasMonthOverride(mk, c) {
+  var bm = (state.budgets[mk] && typeof state.budgets[mk] === "object") ? state.budgets[mk] : {};
+  return (typeof bm[c] === "number" && bm[c] > 0) ||
+    (bm[c + CAT_SUFFIX] && typeof bm[c + CAT_SUFFIX] === "object" && Object.keys(bm[c + CAT_SUFFIX]).length > 0);
+}
+/* 解析某币种在某月实际展示的预算：
+   月度层（旧按月数据 / 临时 / 长期快照）优先；无月度层则继承长期默认；都没有为 none。
+   source：month-temp（本月临时）/ month-custom（本月已设，含旧数据与长期快照）/ default（长期默认）/ none */
+function resolveBudget(mk, c) {
+  var bm = (state.budgets[mk] && typeof state.budgets[mk] === "object") ? state.budgets[mk] : {};
+  if (hasMonthOverride(mk, c)) {
+    var scope = (bm.__scope__ && bm.__scope__[c]) || "custom";
+    return {
+      total: typeof bm[c] === "number" ? bm[c] : 0,
+      cats: (bm[c + CAT_SUFFIX] && typeof bm[c + CAT_SUFFIX] === "object") ? bm[c + CAT_SUFFIX] : {},
+      source: scope === "temp" ? "month-temp" : "month-custom"
+    };
+  }
+  var def = defaultBudget(c);
+  if (def && (def.total > 0 || Object.keys(def.cats || {}).length)) {
+    return { total: def.total || 0, cats: def.cats || {}, source: "default" };
+  }
+  return { total: 0, cats: {}, source: "none" };
+}
+function monthLabel(mk) {
+  var p = String(mk).split("-");
+  return p[0] + "年" + Number(p[1]) + "月";
+}
+/* 写入/清除某月某币种的月度覆盖层；scope：temp（仅本月）/ custom（长期在本月的快照或旧数据） */
+function writeMonthOverride(mk, c, totalVal, catObj, scope) {
+  if (!state.budgets[mk] || typeof state.budgets[mk] !== "object") state.budgets[mk] = {};
+  var bm = state.budgets[mk];
+  if (totalVal > 0) bm[c] = totalVal; else delete bm[c];
+  if (Object.keys(catObj).length) bm[c + CAT_SUFFIX] = catObj; else delete bm[c + CAT_SUFFIX];
+  if (totalVal > 0 || Object.keys(catObj).length) {
+    if (!bm.__scope__ || typeof bm.__scope__ !== "object") bm.__scope__ = {};
+    bm.__scope__[c] = scope;
+  } else if (bm.__scope__) {
+    delete bm.__scope__[c];
+  }
+  if (Object.keys(bm).length === 0) delete state.budgets[mk];
+}
+function catSumOf(cats) {
+  return round2(Object.keys(cats || {}).reduce(function (s, k) { return s + (Number(cats[k]) || 0); }, 0));
+}
+
 /* ---------- 渲染：预算比较（分数 + 类别预算 + 克制配色） ---------- */
 function renderBudget() {
   var y = ui.month.y, m = ui.month.m, mk = monthKey(y, m);
@@ -610,8 +700,9 @@ function renderBudget() {
   });
   var html = "";
   CUR_ORDER.forEach(function (c) {
-    var total = getTotalBudget(mk, c);
-    var cats = getCatBudgets(mk, c);
+    var rb = resolveBudget(mk, c);
+    var total = rb.total;
+    var cats = rb.cats;
     var used = spent[c] || 0;
     var pct = total > 0 ? used / total * 100 : null;
     var barCls = pct == null ? "" : (pct >= 100 ? "over" : (pct >= 80 ? "warn" : ""));
@@ -627,6 +718,13 @@ function renderBudget() {
     }
     var scoreRow = '<div class="budget-score-row">' + frac + remainHtml + "</div>";
     var barHtml = total > 0 ? '<div class="pbar"><i class="' + barCls + '" style="width:' + Math.min(100, pct) + '%"></i></div>' : "";
+    var srcPill = rb.source === "default" ? '<span class="budget-src src-default">长期默认</span>'
+      : rb.source === "month-temp" ? '<span class="budget-src src-temp">本月临时</span>'
+      : rb.source === "month-custom" ? '<span class="budget-src src-custom">本月已设</span>' : "";
+    var catSum = catSumOf(cats);
+    var warnHtml = (total > 0 && catSum > total + 0.005)
+      ? '<div class="budget-warn">分类预算合计 ' + fmtMoney(catSum, c) + " 已超过总预算 " + fmtMoney(total, c) + "，可在编辑面板手动上调总预算或减少分类预算。</div>"
+      : "";
 
     var catHtml = "";
     var catKeys = orderedCatKeys(cats);
@@ -650,8 +748,8 @@ function renderBudget() {
     html += '<div class="swipe" data-budget-currency="' + c + '">' +
       '<div class="swipe-actions left"><button type="button" class="act-edit" data-action="open-budget" data-currency="' + c + '">调整</button></div>' +
       '<div class="swipe-inner budget-card">' +
-      '<div class="budget-head"><span class="budget-cur">' + CURRENCIES[c].symbol + " " + CURRENCIES[c].label + "</span></div>" +
-      scoreRow + barHtml + catHtml +
+      '<div class="budget-head"><span class="budget-cur">' + CURRENCIES[c].symbol + " " + CURRENCIES[c].label + "</span>" + srcPill + "</div>" +
+      scoreRow + warnHtml + barHtml + catHtml +
       "</div></div>";
   });
   $("#budget-list").innerHTML = html;
@@ -774,12 +872,20 @@ function openAccountMenu(id) {
 }
 function openBudgetEditor(currency) {
   var mk = monthKey(ui.month.y, ui.month.m);
-  var total = getTotalBudget(mk, currency);
-  var cats = getCatBudgets(mk, currency);
-  var catsArr = orderedCatKeys(cats).map(function (name) {
-    return { name: name, amount: String(cats[name]) };
+  var rb = resolveBudget(mk, currency);
+  var source = rb.source === "none" ? "none" : (rb.source === "default" ? "default" : "month");
+  var catsArr = orderedCatKeys(rb.cats).map(function (name) {
+    return { name: name, amount: String(rb.cats[name]) };
   });
-  ui.budgetDraft = { month: mk, currency: currency, value: total ? String(total) : "", cats: catsArr };
+  ui.budgetDraft = {
+    month: mk, currency: currency,
+    value: rb.total ? String(rb.total) : "",
+    cats: catsArr,
+    scope: source === "month" ? "month" : "long",   // 已存在月度覆盖默认仅改本月；继承/新建默认长期
+    source: source,                                  // month / default / none
+    totalMode: rb.total > 0 ? "manual" : "auto",     // 有总预算视为手动；仅分类或为空时自动合计
+    origCats: rb.cats || {}                          // 打开时的分类预算快照，用于选择类别后带出金额
+  };
   openSheet("budget");
 }
 var gesture = { swipe: null, inner: null, startX: 0, startY: 0, dx: 0, dy: 0, locked: null, timer: null, longPressed: false };
@@ -965,24 +1071,58 @@ function collectRecordDraft() {
   if (date) ui.recordDraft.date = date.value;
 }
 
-/* 预算编辑弹层：总预算 + 类别预算增删改 */
+/* 预算编辑弹层：生效范围（长期/仅本月）+ 总预算（自动合计/手动）+ 分类下拉预算 */
+function budgetScopeTip(d) {
+  if (d.scope === "long") {
+    if (d.source === "month") return "保存为长期默认：将更新今后月份沿用的默认预算，并同步更新本月这组数值；不会改动其他已单独设置的历史月份。";
+    return "长期默认（推荐）：保存后作为今后月份的默认预算，跨月自动沿用；未单独设置的月份会自动继承。";
+  }
+  return "仅本月（临时）：只对 " + monthLabel(d.month) + " 生效，不影响其他月份，也不改变长期默认。";
+}
+function budgetTotalStateText(d) {
+  return d.totalMode === "auto"
+    ? "已按分类预算合计自动填充；手动修改总预算后将转为手动，不再被分类改动覆盖。"
+    : "手动总预算：分类预算改动不会自动覆盖；点右侧可恢复为分类合计。";
+}
+function budgetCatOptions(selected, catsMap, cur) {
+  var opts = allCats("expense").map(function (c) {
+    var setAmt = catsMap && Number(catsMap[c]) > 0 ? catsMap[c] : 0;
+    var label = c + (setAmt ? "·已设" : "");
+    return '<option value="' + esc(c) + '"' + (c === selected ? " selected" : "") + ">" + esc(label) + "</option>";
+  }).join("");
+  /* 已删除类别若仍残留预算键，作为临时选项保留，避免下拉无选中项 */
+  if (selected && allCats("expense").indexOf(selected) < 0) {
+    opts = '<option value="' + esc(selected) + '" selected>' + esc(selected) + "（已删）</option>" + opts;
+  }
+  return opts;
+}
 function budgetEditSheetHTML() {
   var d = ui.budgetDraft;
   var label = CURRENCIES[d.currency].label, sym = CURRENCIES[d.currency].symbol;
   var rows = (d.cats || []).map(function (x, i) {
     return '<div class="b-cat-row">' +
-      '<input class="input b-cat-name" list="exp-cat-list" placeholder="类别名称" value="' + esc(x.name) + '">' +
+      '<select class="input b-cat-name" data-idx="' + i + '" aria-label="选择分类">' + budgetCatOptions(x.name, d.origCats, d.currency) + "</select>" +
       '<input class="input b-cat-amt" inputmode="decimal" placeholder="金额" value="' + esc(x.amount) + '">' +
       '<button type="button" class="b-cat-del" data-action="budget-cat-del" data-idx="' + i + '">删除</button></div>';
   }).join("");
-  var datalist = '<datalist id="exp-cat-list">' + allCats("expense").map(function (c) { return '<option value="' + esc(c) + '">'; }).join("") + "</datalist>";
-  return sheetHead("调整" + label + "月度预算") +
-    '<div class="field-label">月度总预算（' + sym + "，留空表示清除）</div>" +
+  var def = defaultBudget(d.currency);
+  var resetBtn = (d.source === "month" && def && (def.total > 0 || Object.keys(def.cats || {}).length))
+    ? '<button type="button" class="btn-ghost-mini" data-action="budget-reset-default">清除本月覆盖，恢复长期默认</button>' : "";
+  return sheetHead("调整" + label + "预算") +
+    '<div class="field-label">生效范围</div>' +
+    '<div class="seg" id="b-scope-seg">' +
+      '<button type="button" class="' + (d.scope === "long" ? "active" : "") + '" data-action="budget-scope" data-scope="long">长期默认</button>' +
+      '<button type="button" class="' + (d.scope === "month" ? "active" : "") + '" data-action="budget-scope" data-scope="month">仅本月（临时）</button>' +
+    "</div>" +
+    '<p class="scope-tip">' + budgetScopeTip(d) + "</p>" +
+    '<div class="field-label">总预算（' + sym + "，留空表示清除）</div>" +
     '<input id="b-value" type="text" inputmode="decimal" class="input" placeholder="如 5000" value="' + esc(d.value) + '">' +
-    '<div class="field-label">类别预算（按本币种独立，可从现有分类选择或自定义）</div>' +
+    '<div class="total-auto-row"><span class="auto-state" id="b-total-state">' + budgetTotalStateText(d) + '</span>' +
+    '<button type="button" class="link-btn" data-action="budget-total-auto">恢复为分类合计</button></div>' +
+    '<div class="field-label">分类预算（支出；下拉选择分类，金额按本币种独立）</div>' +
     '<div id="b-cat-rows">' + rows + "</div>" +
-    '<button type="button" class="btn-add-cat" data-action="budget-cat-add">+ 添加类别预算</button>' +
-    datalist +
+    '<button type="button" class="btn-add-cat" data-action="budget-cat-add">+ 添加分类预算</button>' +
+    resetBtn +
     '<button class="btn-primary" data-action="save-budget">保存预算</button>';
 }
 function collectBudgetDraft() {
@@ -993,6 +1133,22 @@ function collectBudgetDraft() {
     var n = $(".b-cat-name", row), a = $(".b-cat-amt", row);
     return { name: n ? n.value : "", amount: a ? a.value : "" };
   });
+}
+function catSumFromDraft() {
+  var sum = 0;
+  (ui.budgetDraft.cats || []).forEach(function (x) { sum += parseAmount(x.amount) || 0; });
+  return round2(sum);
+}
+/* 自动合计模式：把当前分类预算金额之和写入总预算输入框 */
+function syncBudgetTotalFromCats() {
+  if (!ui.budgetDraft) return;
+  collectBudgetDraft();
+  var sum = catSumFromDraft();
+  ui.budgetDraft.value = sum > 0 ? String(sum) : "";
+  var input = $("#b-value");
+  if (input) input.value = ui.budgetDraft.value;
+  var st = $("#b-total-state");
+  if (st) st.textContent = "已按分类预算合计自动填充；手动修改总预算后将转为手动，不再被分类改动覆盖。";
 }
 
 /* 分类管理弹层：支出 / 收入两段；内置类别仅展示，自定义类别可新增、重命名、删除（纯文字，无类别图标） */
@@ -1231,44 +1387,96 @@ document.addEventListener("click", function (e) {
     return;
   }
 
-  /* 预算（总预算 + 类别预算） */
+  /* 预算（长期/临时作用域 + 总预算联动 + 分类下拉） */
   if (act === "open-budget") {
     closeAllSwipes();
     openBudgetEditor(el.dataset.currency);
     return;
   }
+  if (act === "budget-scope") {
+    collectBudgetDraft();
+    if (ui.budgetDraft) { ui.budgetDraft.scope = el.dataset.scope === "month" ? "month" : "long"; renderSheet(); }
+    return;
+  }
+  if (act === "budget-total-auto") {
+    if (ui.budgetDraft) { ui.budgetDraft.totalMode = "auto"; syncBudgetTotalFromCats(); }
+    return;
+  }
+  if (act === "budget-reset-default") {
+    var rbd = ui.budgetDraft;
+    if (rbd) {
+      var rmk = rbd.month, rc = rbd.currency;
+      if (state.budgets[rmk]) {
+        delete state.budgets[rmk][rc];
+        delete state.budgets[rmk][rc + CAT_SUFFIX];
+        if (state.budgets[rmk].__scope__) delete state.budgets[rmk].__scope__[rc];
+        if (Object.keys(state.budgets[rmk]).length === 0) delete state.budgets[rmk];
+      }
+      saveState();
+      renderBudget();
+      openBudgetEditor(rc);
+      toast("已清除本月覆盖，恢复长期默认");
+    }
+    return;
+  }
   if (act === "budget-cat-add") {
     collectBudgetDraft();
-    ui.budgetDraft.cats.push({ name: "", amount: "" });
-    renderSheet();
+    if (ui.budgetDraft) {
+      var usedNames = {};
+      ui.budgetDraft.cats.forEach(function (x) { usedNames[x.name] = 1; });
+      var firstFree = allCats("expense").filter(function (n) { return !usedNames[n]; })[0] || allCats("expense")[0];
+      ui.budgetDraft.cats.push({ name: firstFree || "", amount: "" });
+      renderSheet();
+      if (ui.budgetDraft.totalMode === "auto") syncBudgetTotalFromCats();
+    }
     return;
   }
   if (act === "budget-cat-del") {
     collectBudgetDraft();
     var di = Number(el.dataset.idx);
-    if (!isNaN(di)) ui.budgetDraft.cats.splice(di, 1);
-    renderSheet();
+    if (!isNaN(di) && ui.budgetDraft) {
+      ui.budgetDraft.cats.splice(di, 1);
+      renderSheet();
+      if (ui.budgetDraft.totalMode === "auto") syncBudgetTotalFromCats();
+    }
     return;
   }
   if (act === "save-budget") {
     collectBudgetDraft();
     var bd = ui.budgetDraft;
-    if (!state.budgets[bd.month]) state.budgets[bd.month] = {};
-    var val = (bd.value || "").trim();
-    if (val === "") { delete state.budgets[bd.month][bd.currency]; }
-    else {
-      var bv = parseAmount(val);
-      if (!(bv > 0)) { toast("请输入正确的总预算金额"); return; }
-      state.budgets[bd.month][bd.currency] = round2(bv);
-    }
+    if (!bd) return;
     var catObj = {};
     bd.cats.forEach(function (x) {
       var nm = (x.name || "").trim();
       var am = parseAmount(x.amount);
       if (nm && am > 0) catObj[nm] = round2((catObj[nm] || 0) + am);
     });
-    if (Object.keys(catObj).length) state.budgets[bd.month][bd.currency + CAT_SUFFIX] = catObj;
-    else delete state.budgets[bd.month][bd.currency + CAT_SUFFIX];
+    var catSum = catSumOf(catObj);
+    var totalVal;
+    if (bd.totalMode === "auto") {
+      totalVal = catSum;
+    } else {
+      var tv = (bd.value || "").trim();
+      if (tv === "") totalVal = 0;
+      else {
+        var bv = parseAmount(tv);
+        if (!(bv > 0)) { toast("请输入正确的总预算金额"); return; }
+        totalVal = round2(bv);
+      }
+    }
+    var mk = bd.month, c = bd.currency;
+    if (bd.scope === "long") {
+      /* 长期默认：写 budgetDefaults；若本月原本有月度覆盖，同步本月以立即生效（标记 custom） */
+      if (totalVal > 0 || Object.keys(catObj).length) {
+        state.budgetDefaults[c] = { total: totalVal > 0 ? totalVal : 0, cats: catObj, updatedAt: Date.now() };
+      } else {
+        delete state.budgetDefaults[c];
+      }
+      if (bd.source === "month") writeMonthOverride(mk, c, totalVal, catObj, "custom");
+    } else {
+      /* 仅本月（临时）：只写月度层并标记 temp，不触碰长期默认 */
+      writeMonthOverride(mk, c, totalVal, catObj, "temp");
+    }
     saveState(); closeSheet(); renderAll(); toast("预算已保存");
     return;
   }
@@ -1321,6 +1529,14 @@ document.addEventListener("click", function (e) {
         }
       });
     });
+    /* 同步长期默认预算 budgetDefaults[c].cats 内的类别名 */
+    Object.keys(state.budgetDefaults || {}).forEach(function (c) {
+      var def = state.budgetDefaults[c];
+      if (def && def.cats && Object.prototype.hasOwnProperty.call(def.cats, cr.old)) {
+        def.cats[nn] = round2((def.cats[nn] || 0) + def.cats[cr.old]);
+        delete def.cats[cr.old];
+      }
+    });
     saveState(); closeSheet(); renderAll(); toast("已重命名，并同步历史流水与预算");
     return;
   }
@@ -1339,6 +1555,11 @@ document.addEventListener("click", function (e) {
         var catObj = bm[bk];
         if (catObj && typeof catObj === "object" && Object.prototype.hasOwnProperty.call(catObj, dn)) delete catObj[dn];
       });
+    });
+    /* 同步清除长期默认预算中的该类别 */
+    Object.keys(state.budgetDefaults || {}).forEach(function (c) {
+      var def = state.budgetDefaults[c];
+      if (def && def.cats && Object.prototype.hasOwnProperty.call(def.cats, dn)) delete def.cats[dn];
     });
     saveState(); renderSheet(); renderAll(); toast("已删除类别，历史流水保留");
     return;
@@ -1403,6 +1624,36 @@ document.addEventListener("click", function (e) {
   if (act === "export-data") { exportData(); return; }
   if (act === "import-data") { $("#import-file").click(); return; }
   if (act === "clear-data") { clearData(); return; }
+});
+
+/* 预算编辑面板：分类下拉切换带出金额；总预算手动输入转 manual；分类金额输入在 auto 模式重算合计 */
+document.addEventListener("change", function (e) {
+  var t = e.target;
+  if (ui.sheet !== "budget" || !ui.budgetDraft || !t || !t.classList) return;
+  if (t.classList.contains("b-cat-name")) {
+    var idx = Number(t.dataset.idx);
+    if (isNaN(idx)) return;
+    collectBudgetDraft();
+    ui.budgetDraft.cats[idx].name = t.value;
+    var pre = (ui.budgetDraft.origCats && Number(ui.budgetDraft.origCats[t.value]) > 0) ? ui.budgetDraft.origCats[t.value] : null;
+    var row = $all("#b-cat-rows .b-cat-row")[idx];
+    var amtInput = row ? $(".b-cat-amt", row) : null;
+    if (amtInput && pre != null) amtInput.value = String(pre);
+    if (ui.budgetDraft.totalMode === "auto") syncBudgetTotalFromCats();
+  }
+});
+document.addEventListener("input", function (e) {
+  if (ui.sheet !== "budget" || !ui.budgetDraft) return;
+  var t = e.target;
+  if (!t) return;
+  if (t.id === "b-value") {
+    ui.budgetDraft.totalMode = "manual";
+    var st = $("#b-total-state");
+    if (st) st.textContent = "手动总预算：分类预算改动不会自动覆盖；点右侧可恢复为分类合计。";
+  } else if (t.classList && t.classList.contains("b-cat-amt")) {
+    collectBudgetDraft();
+    if (ui.budgetDraft.totalMode === "auto") syncBudgetTotalFromCats();
+  }
 });
 
 /* 导入文件选择 */
