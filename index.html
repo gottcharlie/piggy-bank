@@ -4,16 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>轻记账 · 多币种记账</title>
-<meta name="description" content="人民币 / 港币 / 美元独立记账，类别与月度预算比较，按账户统计，信用卡返现管理的离线 PWA">
+<meta name="description" content="人民币 / 港币 / 美元独立记账，类别与月度预算比较，按账户统计与可选返现描述的离线 PWA">
 <meta name="theme-color" content="#0F766E">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="轻记账">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
-<link rel="icon" type="image/png" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg" sizes="any">
+<link rel="icon" type="image/png" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
 <style>
 /* ============ 设计变量与基础重置 ============ */
 :root{
@@ -418,6 +418,81 @@ function normalizeBudgetDefaults(bd) {
   });
   return out;
 }
+/* 导入 / 旧数据账户与预算结构校验 */
+function normalizeAccounts(arr) {
+  if (!Array.isArray(arr)) return [];
+  var out = [], seen = {};
+  arr.forEach(function (a) {
+    if (!a || typeof a !== "object" || Array.isArray(a)) return;
+    var name = String(a.name == null ? "" : a.name).trim();
+    var id = typeof a.id === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(a.id) ? a.id : uid();
+    if (!name || seen[id]) return;
+    seen[id] = true;
+    out.push({
+      id: id, name: name.slice(0, 80),
+      type: typeof a.type === "string" ? a.type.slice(0, 30) : "cash",
+      currency: CURRENCIES[a.currency] ? a.currency : "CNY",
+      cashbackDesc: String(a.cashbackDesc == null ? "" : a.cashbackDesc).slice(0, 160),
+      createdAt: Number(a.createdAt) > 0 ? Number(a.createdAt) : Date.now()
+    });
+  });
+  return out;
+}
+function normalizeBudgets(src) {
+  var out = {};
+  if (!src || typeof src !== "object" || Array.isArray(src)) return out;
+  Object.keys(src).forEach(function (mk) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mk)) return;
+    var month = src[mk];
+    if (!month || typeof month !== "object" || Array.isArray(month)) return;
+    var clean = {};
+    CUR_ORDER.forEach(function (c) {
+      var total = Number(month[c]);
+      if (Number.isFinite(total) && total > 0) clean[c] = round2(total);
+      var cats = month[c + CAT_SUFFIX];
+      if (cats && typeof cats === "object" && !Array.isArray(cats)) {
+        var cc = {};
+        Object.keys(cats).forEach(function (name) {
+          var amount = Number(cats[name]);
+          if (name && Number.isFinite(amount) && amount > 0) cc[String(name).slice(0, 80)] = round2(amount);
+        });
+        if (Object.keys(cc).length) clean[c + CAT_SUFFIX] = cc;
+      }
+    });
+    if (month.__scope__ && typeof month.__scope__ === "object") {
+      var scope = {};
+      CUR_ORDER.forEach(function (c) { if (month.__scope__[c] === "temp" || month.__scope__[c] === "custom") scope[c] = month.__scope__[c]; });
+      if (Object.keys(scope).length) clean.__scope__ = scope;
+    }
+    if (Object.keys(clean).length) out[mk] = clean;
+  });
+  return out;
+}
+/* 记录容错清洗：导入 / 旧数据中日期非字符串、金额非数字、币种非法的条目直接丢弃；
+   金额统一 round2，币种兜底 CNY，收支类型兜底 expense。 */
+function normalizeRecords(arr) {
+  if (!Array.isArray(arr)) return [];
+  var out = [];
+  arr.forEach(function (r) {
+    if (!r || typeof r !== "object") return;
+    var date = String(r.date == null ? "" : r.date);
+    var amount = Number(r.amount);
+    if (!/^\d{4}-\d{2}-\d{2}/.test(date) || !(amount > 0)) return;
+    var currency = CURRENCIES[r.currency] ? r.currency : "CNY";
+    out.push({
+      id: typeof r.id === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(r.id) ? r.id : uid(),
+      type: r.type === "income" ? "income" : "expense",
+      amount: round2(amount),
+      currency: currency,
+      category: String(r.category == null || r.category === "" ? "其他" : r.category),
+      note: String(r.note == null ? "" : r.note),
+      date: date,
+      accountId: typeof r.accountId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(r.accountId) ? r.accountId : null,
+      createdAt: Number(r.createdAt) || Date.now()
+    });
+  });
+  return out;
+}
 function customCats(kind) {
   return (state.categories && Array.isArray(state.categories[kind])) ? state.categories[kind] : [];
 }
@@ -502,17 +577,17 @@ function loadState() {
     var d = JSON.parse(raw);
     if (!d || !Array.isArray(d.records)) return seedState();
     return {
-      records: d.records,
-      budgets: d.budgets && typeof d.budgets === "object" ? d.budgets : {},
-      accounts: Array.isArray(d.accounts) ? d.accounts : [],
+      records: normalizeRecords(d.records),
+      budgets: normalizeBudgets(d.budgets),
+      accounts: normalizeAccounts(d.accounts),
       categories: normalizeCategories(d.categories),
       budgetDefaults: normalizeBudgetDefaults(d.budgetDefaults)
     };
   } catch (e) { return seedState(); }
 }
 function saveState() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
-  catch (e) { toast("保存失败：浏览器存储不可用"); }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); return true; }
+  catch (e) { toast("保存失败：浏览器存储不可用"); return false; }
 }
 /* 首次打开的示例数据（相对今天生成，便于直接体验预算与账户统计） */
 function seedState() {
@@ -576,9 +651,11 @@ function monthSummary(y, m) {
   var mk = monthKey(y, m), sum = {};
   CUR_ORDER.forEach(function (c) { sum[c] = { exp: 0, inc: 0 }; });
   state.records.forEach(function (r) {
-    if (r.date.indexOf(mk) === 0 && sum[r.currency]) {
-      sum[r.currency][r.type === "expense" ? "exp" : "inc"] += r.amount;
-    }
+    if (typeof r.date !== "string" || r.date.indexOf(mk) !== 0) return;
+    var amt = Number(r.amount);
+    if (!sum[r.currency] || !(amt > 0)) return;
+    var side = r.type === "expense" ? "exp" : "inc";
+    sum[r.currency][side] = round2(sum[r.currency][side] + amt);
   });
   return sum;
 }
@@ -610,7 +687,7 @@ function renderRecords() {
       var sub = esc(r.note || r.category);
       if (acct) sub += " · " + esc(acct.name);
       else if (r.accountId) sub += " · 已删除账户";
-      html += '<div class="txn" data-action="open-record" data-id="' + r.id + '">' +
+      html += '<div class="txn" data-action="open-record" data-id="' + esc(r.id) + '">' +
         '<div class="txn-main"><div class="txn-cat">' + esc(r.category) + "</div>" +
         '<div class="txn-sub">' + sub + "</div></div>" +
         '<div class="txn-amt ' + (r.type === "expense" ? "exp" : "inc") + '">' +
@@ -774,7 +851,7 @@ function accountStats(period, cursor, kind) {
     var g = byCur[r.currency];
     g.total = round2(g.total + r.amount);
     var key = r.accountId || "__none__";
-    if (!g.rows[key]) g.rows[key] = { accountId: r.accountId || null, amount: 0, count: 0 };
+    if (!g.rows[key]) g.rows[key] = { accountId: typeof r.accountId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(r.accountId) ? r.accountId : null, amount: 0, count: 0 };
     g.rows[key].amount = round2(g.rows[key].amount + r.amount);
     g.rows[key].count++;
   });
@@ -802,7 +879,7 @@ function renderStats() {
       return b.amount - a.amount;
     });
     html += '<div class="card"><div class="stat-cur-title"><span>' + CURRENCIES[c].symbol + " " + CURRENCIES[c].label +
-      '</span><span class="tot ' + (kind === "income" ? "inc" : "exp") + '">合计 ' + fmtMoney(g.total, c) + "</span></div>";
+      '</span><span class="tot">合计 ' + fmtMoney(g.total, c) + "</span></div>";
     rows.forEach(function (row) {
       var acct = getAccount(row.accountId);
       var name = acct ? acct.name : "未关联账户";
@@ -817,7 +894,7 @@ function renderStats() {
   if (!html) {
     html = '<div class="card empty">' + iconSVG("pie") +
       (kind === "income"
-        ? "<p>该周期内暂无收入记录<br>先到「流水」记一笔收入并选择账户（信用卡可记返现）</p>"
+        ? "<p>该周期内暂无收入记录<br>先到「流水」记一笔收入并选择账户</p>"
         : "<p>该周期内暂无支出记录<br>先到「流水」记一笔支出并选择账户</p>") + "</div>";
   }
   var listEl = $("#stats-list");
@@ -836,14 +913,14 @@ function renderAccounts() {
     /* 返现描述为所有账户可选字段：有值即在币种下方小字展示（旧信用卡 type=credit 的描述同样显示） */
     var desc = a.cashbackDesc
       ? '<div class="cashback-desc">返现：' + esc(a.cashbackDesc) + "</div>" : "";
-    html += '<div class="swipe" data-acct-id="' + a.id + '">' +
-      '<div class="swipe-actions left"><button type="button" class="act-edit" data-action="edit-account" data-id="' + a.id + '">编辑</button></div>' +
+    html += '<div class="swipe" data-acct-id="' + esc(a.id) + '">' +
+      '<div class="swipe-actions left"><button type="button" class="act-edit" data-action="edit-account" data-id="' + esc(a.id) + '">编辑</button></div>' +
       '<div class="swipe-inner"><div class="acct-head"><div>' +
       '<div class="acct-name">' + esc(a.name) + "</div>" +
       '<div class="acct-sub">' + cur.symbol + " " + cur.label + "</div>" +
       desc +
       "</div></div></div>" +
-      '<div class="swipe-actions right"><button type="button" class="act-del" data-action="delete-account" data-id="' + a.id + '">删除</button></div>' +
+      '<div class="swipe-actions right"><button type="button" class="act-del" data-action="delete-account" data-id="' + esc(a.id) + '">删除</button></div>' +
       "</div>";
   });
   $("#accounts-list").innerHTML = html;
@@ -892,6 +969,12 @@ var gesture = { swipe: null, inner: null, startX: 0, startY: 0, dx: 0, dy: 0, lo
 function gestureTarget(t) { return t && t.closest ? t.closest(".swipe") : null; }
 function initGestures() {
   document.addEventListener("touchstart", function (e) {
+    /* 多指（双指缩放等）直接放弃手势，避免误触发滑动 / 长按 */
+    if (e.touches.length > 1) {
+      clearTimeout(gesture.timer);
+      gesture.swipe = null; gesture.inner = null; gesture.locked = null; gesture.longPressed = false;
+      return;
+    }
     var s = gestureTarget(e.target);
     gesture.swipe = s; gesture.inner = s ? $(".swipe-inner", s) : null;
     gesture.startX = e.touches[0].clientX; gesture.startY = e.touches[0].clientY;
@@ -951,6 +1034,8 @@ function initGestures() {
 
   // 桌面 / 长按右键兜底
   document.addEventListener("contextmenu", function (e) {
+    /* 长按定时器已触发后，contextmenu 不再重复打开菜单 */
+    if (gesture.longPressed) return;
     var s = gestureTarget(e.target);
     if (s) { e.preventDefault(); openLongPress(s); }
   });
@@ -1044,7 +1129,7 @@ function recordSheetHTML() {
   }).join("");
   var acctChips = '<button type="button" class="chip ' + (!d.accountId ? "active" : "") + '" data-action="record-account" data-id="">不关联</button>' +
     state.accounts.map(function (a) {
-      return '<button type="button" class="chip ' + (d.accountId === a.id ? "active" : "") + '" data-action="record-account" data-id="' + a.id + '">' +
+      return '<button type="button" class="chip ' + (d.accountId === a.id ? "active" : "") + '" data-action="record-account" data-id="' + esc(a.id) + '">' +
         esc(a.name) + "</button>";
     }).join("");
   return sheetHead(d.id ? "编辑记录" : "记一笔") +
@@ -1190,8 +1275,8 @@ function acctMenuSheetHTML() {
   var a = getAccount(ui.acctMenuId);
   if (!a) return sheetHead("账户") + '<div class="empty"><p>账户不存在</p></div>';
   return sheetHead(esc(a.name)) +
-    '<button class="menu-item" data-action="edit-account" data-id="' + a.id + '">编辑账户</button>' +
-    '<button class="menu-item danger" data-action="delete-account" data-id="' + a.id + '">删除账户</button>' +
+    '<button class="menu-item" data-action="edit-account" data-id="' + esc(a.id) + '">编辑账户</button>' +
+    '<button class="menu-item danger" data-action="delete-account" data-id="' + esc(a.id) + '">删除账户</button>' +
     '<button class="menu-cancel" data-action="sheet-close">取消</button>';
 }
 
@@ -1207,7 +1292,7 @@ function accountSheetHTML() {
     '<div class="field-label">返现描述（可选）</div>' +
     '<input id="a-cashback" class="input" maxlength="40" placeholder="如：餐饮返现 1%，每月上限 ¥100" value="' + esc(d.cashbackDesc || "") + '">' +
     '<button class="btn-primary" data-action="save-account">保存账户</button>' +
-    (d.id ? '<button class="btn-danger-ghost" data-action="delete-account">删除此账户</button>' : "");
+    (d.id ? '<button class="btn-danger-ghost" data-action="delete-account" data-id="' + esc(d.id) + '">删除此账户</button>' : "");
 }
 function collectAccountDraft() {
   if (!ui.accountDraft) return;
@@ -1245,16 +1330,22 @@ function importData(file) {
   reader.onload = function () {
     try {
       var d = JSON.parse(reader.result);
-      if (!d || !Array.isArray(d.records)) throw new Error("bad");
+      if (!d || typeof d !== "object" || Array.isArray(d) || !Array.isArray(d.records)) throw new Error("bad");
+      if (d.budgets != null && (typeof d.budgets !== "object" || Array.isArray(d.budgets))) throw new Error("bad budgets");
+      if (d.accounts != null && !Array.isArray(d.accounts)) throw new Error("bad accounts");
+      if (d.categories != null && (typeof d.categories !== "object" || Array.isArray(d.categories))) throw new Error("bad categories");
+      if (d.budgetDefaults != null && (typeof d.budgetDefaults !== "object" || Array.isArray(d.budgetDefaults))) throw new Error("bad defaults");
+      var previousState = state;
       state = {
-        records: d.records,
-        budgets: d.budgets && typeof d.budgets === "object" ? d.budgets : {},
-        accounts: Array.isArray(d.accounts) ? d.accounts : [],
-        categories: normalizeCategories(d.categories)
+        records: normalizeRecords(d.records),
+        budgets: normalizeBudgets(d.budgets),
+        accounts: normalizeAccounts(d.accounts),
+        categories: normalizeCategories(d.categories),
+        budgetDefaults: normalizeBudgetDefaults(d.budgetDefaults)
       };
-      saveState();
+      if (!saveState()) { state = previousState; renderAll(); throw new Error("storage unavailable"); }
       renderAll();
-      toast("导入成功");
+      toast("导入成功（异常记录已自动过滤）");
     } catch (e) { toast("导入失败：文件格式不正确"); }
   };
   reader.readAsText(file);
@@ -1298,7 +1389,7 @@ document.addEventListener("click", function (e) {
 
   if (act === "month-prev" || act === "month-next") {
     ui.month = shiftMonth(ui.month.y, ui.month.m, act === "month-prev" ? -1 : 1);
-    renderRecords(); renderBudget(); renderAccounts();
+    renderRecords(); renderBudget();
     return;
   }
   if (act === "stat-period") {
@@ -1327,7 +1418,7 @@ document.addEventListener("click", function (e) {
   if (act === "open-record") {
     var r = state.records.filter(function (x) { return x.id === el.dataset.id; })[0];
     if (!r) return;
-    ui.recordDraft = { id: r.id, type: r.type, amount: String(r.amount), currency: r.currency, category: r.category, accountId: r.accountId || null, date: r.date, note: r.note || "", createdAt: r.createdAt };
+    ui.recordDraft = { id: r.id, type: r.type, amount: String(r.amount), currency: r.currency, category: r.category, accountId: typeof r.accountId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(r.accountId) ? r.accountId : null, date: r.date, note: r.note || "", createdAt: r.createdAt };
     openSheet("record");
     return;
   }
@@ -1380,7 +1471,7 @@ document.addEventListener("click", function (e) {
     return;
   }
   if (act === "delete-record") {
-    if (!ui.recordDraft.id) return;
+    if (!ui.recordDraft || !ui.recordDraft.id) return;
     if (!window.confirm("确定删除这条记录吗？")) return;
     state.records = state.records.filter(function (x) { return x.id !== ui.recordDraft.id; });
     saveState(); closeSheet(); renderAll(); toast("已删除");
@@ -1521,7 +1612,7 @@ document.addEventListener("click", function (e) {
       var bm = state.budgets[mk];
       if (!bm || typeof bm !== "object") return;
       Object.keys(bm).forEach(function (bk) {
-        if (bk.indexOf(CAT_SUFFIX) === -1) return;
+        if (bk.slice(-CAT_SUFFIX.length) !== CAT_SUFFIX) return;
         var catObj = bm[bk];
         if (catObj && typeof catObj === "object" && Object.prototype.hasOwnProperty.call(catObj, cr.old)) {
           catObj[nn] = round2((catObj[nn] || 0) + catObj[cr.old]);
@@ -1551,15 +1642,24 @@ document.addEventListener("click", function (e) {
       var bm = state.budgets[mk];
       if (!bm || typeof bm !== "object") return;
       Object.keys(bm).forEach(function (bk) {
-        if (bk.indexOf(CAT_SUFFIX) === -1) return;
+        if (bk.slice(-CAT_SUFFIX.length) !== CAT_SUFFIX) return;
         var catObj = bm[bk];
         if (catObj && typeof catObj === "object" && Object.prototype.hasOwnProperty.call(catObj, dn)) delete catObj[dn];
+        /* 类别预算清空后顺手移除空的类别预算键，并清理对应 __scope__ 记录 */
+        if (catObj && typeof catObj === "object" && Object.keys(catObj).length === 0) {
+          delete bm[bk];
+          var bkCur = bk.slice(0, bk.length - CAT_SUFFIX.length);
+          if (bm.__scope__ && bm.__scope__[bkCur]) delete bm.__scope__[bkCur];
+        }
       });
+      if (bm.__scope__ && Object.keys(bm.__scope__).length === 0) delete bm.__scope__;
+      if (Object.keys(bm).length === 0) delete state.budgets[mk];
     });
-    /* 同步清除长期默认预算中的该类别 */
+    /* 同步清除长期默认预算中的该类别；无总预算也无剩余分类时移除空的币种条目 */
     Object.keys(state.budgetDefaults || {}).forEach(function (c) {
       var def = state.budgetDefaults[c];
       if (def && def.cats && Object.prototype.hasOwnProperty.call(def.cats, dn)) delete def.cats[dn];
+      if (def && Object.keys(def.cats || {}).length === 0 && !(Number(def.total) > 0)) delete state.budgetDefaults[c];
     });
     saveState(); renderSheet(); renderAll(); toast("已删除类别，历史流水保留");
     return;
@@ -1589,6 +1689,16 @@ document.addEventListener("click", function (e) {
     collectAccountDraft();
     var ad = ui.accountDraft;
     if (!ad.name.trim()) { toast("请输入账户名称"); return; }
+    /* 编辑已有账户且改了币种：提示历史流水仍保留旧币种，不自动换算 / 同步 */
+    if (ad.id) {
+      var origAcct = getAccount(ad.id);
+      if (origAcct && origAcct.currency !== ad.currency) {
+        var linkedRecs = state.records.filter(function (x) { return x.accountId === ad.id; }).length;
+        var curMsg = "该账户已有流水仍保留原币种（" + CURRENCIES[origAcct.currency].label + "），不会自动换算或同步；新币种（" + CURRENCIES[ad.currency].label + "）仅对后续记录生效。";
+        if (linkedRecs > 0) curMsg += "\n该账户下有 " + linkedRecs + " 笔流水。";
+        if (!window.confirm(curMsg)) return;
+      }
+    }
     var payload = {
       name: ad.name.trim(), type: ad.type || "cash", currency: ad.currency,
       cashbackDesc: (ad.cashbackDesc || "").trim()

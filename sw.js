@@ -1,61 +1,61 @@
 /* 轻记账 Service Worker：离线缓存应用外壳，数据全部保存在本机 localStorage */
-const CACHE = "pwa-ledger-v0";
-const ASSETS = [
-  "./",
-  "./index.html",
-  "./manifest.webmanifest",
-  "./icons/icon.svg",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
-  "./icons/icon-maskable-512.png",
-  "./icons/apple-touch-icon.png"
+var CACHE_PREFIX = "pwa-ledger-";
+var CACHE = CACHE_PREFIX + "v0.2.0";
+var ASSETS = [
+  "./", "./index.html", "./manifest.webmanifest",
+  "./icons/icon.svg", "./icons/icon-192.png", "./icons/icon-512.png",
+  "./icons/icon-maskable-512.png", "./icons/apple-touch-icon.png"
 ];
 
-self.addEventListener("install", (e) => {
-  e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting())
+self.addEventListener("install", function (event) {
+  event.waitUntil(
+    caches.open(CACHE)
+      .then(function (cache) { return cache.addAll(ASSETS); })
+      .then(function () { return self.skipWaiting(); })
   );
 });
 
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+self.addEventListener("activate", function (event) {
+  event.waitUntil(
+    caches.keys().then(function (keys) {
+      return Promise.all(keys.filter(function (key) {
+        return key.indexOf(CACHE_PREFIX) === 0 && key !== CACHE;
+      }).map(function (key) { return caches.delete(key); }));
+    }).then(function () { return self.clients.claim(); })
   );
 });
 
-self.addEventListener("fetch", (e) => {
-  const req = e.request;
-  if (req.method !== "GET") return;
-  const url = new URL(req.url);
-  if (url.origin !== location.origin) return;
+self.addEventListener("fetch", function (event) {
+  var request = event.request;
+  if (request.method !== "GET") return;
+  var url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
 
-  // 页面导航：网络优先，离线回退缓存
-  if (req.mode === "navigate") {
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-          return res;
-        })
-        .catch(() => caches.match(req).then((r) => r || caches.match("./index.html")))
-    );
+  if (request.mode === "navigate") {
+    var navigation = fetch(request).then(function (response) {
+      if (!response.ok) return response;
+      var copy = response.clone();
+      return caches.open(CACHE).then(function (cache) {
+        return cache.put(request, copy).then(function () { return response; });
+      });
+    }).catch(function () {
+      return caches.match(request).then(function (cached) {
+        return cached || caches.match("./index.html");
+      });
+    });
+    event.respondWith(navigation);
     return;
   }
 
-  // 静态资源：缓存优先，后台补缓存
-  e.respondWith(
-    caches.match(req).then((hit) => {
-      if (hit) return hit;
-      return fetch(req).then((res) => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-        }
-        return res;
+  var resource = caches.match(request).then(function (cached) {
+    if (cached) return cached;
+    return fetch(request).then(function (response) {
+      if (!response.ok) return response;
+      var copy = response.clone();
+      return caches.open(CACHE).then(function (cache) {
+        return cache.put(request, copy).then(function () { return response; });
       });
-    })
-  );
+    });
+  });
+  event.respondWith(resource);
 });
