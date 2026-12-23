@@ -304,6 +304,12 @@ body.sheet-open{overflow:hidden;}
           <button data-action="stat-kind" data-kind="income">收入</button>
         </div>
       </div>
+      <div class="card">
+        <div class="seg" id="stat-group-seg">
+          <button data-action="stat-group" data-group="account" class="active">账户</button>
+          <button data-action="stat-group" data-group="category">类别</button>
+        </div>
+      </div>
       <div class="month-bar">
         <button data-action="stat-prev" aria-label="上一周期"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
         <span class="m-label" id="stat-period-label"></span>
@@ -513,6 +519,7 @@ var ui = {
   month: { y: new Date().getFullYear(), m: new Date().getMonth() + 1 },
   statPeriod: "month",
   statKind: "expense",
+  statGroup: "account",
   statCursor: { y: new Date().getFullYear(), m: new Date().getMonth() + 1 },
   sheet: null,
   recordDraft: null,
@@ -832,9 +839,10 @@ function renderBudget() {
   $("#budget-list").innerHTML = html;
 }
 
-/* ---------- 渲染：按账户统计（月度 / 年度） ---------- */
-function accountStats(period, cursor, kind) {
+/* ---------- 渲染：按账户 / 类别统计（月度 / 年度） ---------- */
+function accountStats(period, cursor, kind, group) {
   kind = kind || "expense";
+  group = group || "account";
   var start, end;
   if (period === "month") {
     start = cursor.y + "-" + pad2(cursor.m) + "-01";
@@ -850,39 +858,58 @@ function accountStats(period, cursor, kind) {
     if (!byCur[r.currency]) byCur[r.currency] = { total: 0, rows: {} };
     var g = byCur[r.currency];
     g.total = round2(g.total + r.amount);
-    var key = r.accountId || "__none__";
-    if (!g.rows[key]) g.rows[key] = { accountId: typeof r.accountId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(r.accountId) ? r.accountId : null, amount: 0, count: 0 };
-    g.rows[key].amount = round2(g.rows[key].amount + r.amount);
-    g.rows[key].count++;
+    if (group === "category") {
+      var catKey = r.category || "__none__";
+      if (!g.rows[catKey]) g.rows[catKey] = { category: r.category || null, amount: 0, count: 0 };
+      g.rows[catKey].amount = round2(g.rows[catKey].amount + r.amount);
+      g.rows[catKey].count++;
+    } else {
+      var key = r.accountId || "__none__";
+      if (!g.rows[key]) g.rows[key] = { accountId: typeof r.accountId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(r.accountId) ? r.accountId : null, amount: 0, count: 0 };
+      g.rows[key].amount = round2(g.rows[key].amount + r.amount);
+      g.rows[key].count++;
+    }
   });
   return byCur;
 }
 function renderStats() {
-  var period = ui.statPeriod, kind = ui.statKind || "expense", cur = ui.statCursor;
+  var period = ui.statPeriod, kind = ui.statKind || "expense", group = ui.statGroup || "account", cur = ui.statCursor;
   $all("#stat-period-seg button").forEach(function (b) { b.classList.toggle("active", b.dataset.period === period); });
   $all("#stat-kind-seg button").forEach(function (b) { b.classList.toggle("active", b.dataset.kind === kind); });
+  $all("#stat-group-seg button").forEach(function (b) { b.classList.toggle("active", b.dataset.group === group); });
   $("#stat-period-label").textContent = period === "month" ? (cur.y + "年" + cur.m + "月") : (cur.y + "年");
-  var byCur = accountStats(period, cur, kind);
+  var byCur = accountStats(period, cur, kind, group);
   var html = "";
   CUR_ORDER.forEach(function (c) {
     var g = byCur[c];
     if (!g) return;
     var rows = Object.keys(g.rows).map(function (k) { return g.rows[k]; });
-    var acctIndex = function (id) {
-      if (!id) return Number.MAX_SAFE_INTEGER;
-      for (var ai = 0; ai < state.accounts.length; ai++) if (state.accounts[ai].id === id) return ai;
-      return Number.MAX_SAFE_INTEGER;
-    };
-    rows.sort(function (a, b) {
-      var ia = acctIndex(a.accountId), ib = acctIndex(b.accountId);
-      if (ia !== ib) return ia - ib;
-      return b.amount - a.amount;
-    });
+    if (group === "category") {
+      rows.sort(function (a, b) {
+        return b.amount - a.amount;
+      });
+    } else {
+      var acctIndex = function (id) {
+        if (!id) return Number.MAX_SAFE_INTEGER;
+        for (var ai = 0; ai < state.accounts.length; ai++) if (state.accounts[ai].id === id) return ai;
+        return Number.MAX_SAFE_INTEGER;
+      };
+      rows.sort(function (a, b) {
+        var ia = acctIndex(a.accountId), ib = acctIndex(b.accountId);
+        if (ia !== ib) return ia - ib;
+        return b.amount - a.amount;
+      });
+    }
     html += '<div class="card"><div class="stat-cur-title"><span>' + CURRENCIES[c].symbol + " " + CURRENCIES[c].label +
       '</span><span class="tot">合计 ' + fmtMoney(g.total, c) + "</span></div>";
     rows.forEach(function (row) {
-      var acct = getAccount(row.accountId);
-      var name = acct ? acct.name : "未关联账户";
+      var name;
+      if (group === "category") {
+        name = row.category || "未分类";
+      } else {
+        var acct = getAccount(row.accountId);
+        name = acct ? acct.name : "未关联账户";
+      }
       var pct = g.total > 0 ? row.amount / g.total * 100 : 0;
       html += '<div class="rank-row"><div class="rank-top"><div class="rank-name">' +
         '<span class="nm">' + esc(name) + "</span></div>" +
@@ -892,10 +919,11 @@ function renderStats() {
     html += "</div>";
   });
   if (!html) {
+    var emptyTarget = group === "category" ? "类别" : "账户";
     html = '<div class="card empty">' + iconSVG("pie") +
       (kind === "income"
-        ? "<p>该周期内暂无收入记录<br>先到「流水」记一笔收入并选择账户</p>"
-        : "<p>该周期内暂无支出记录<br>先到「流水」记一笔支出并选择账户</p>") + "</div>";
+        ? "<p>该周期内暂无收入记录<br>先到「流水」记一笔收入并选择" + emptyTarget + "</p>"
+        : "<p>该周期内暂无支出记录<br>先到「流水」记一笔支出并选择" + emptyTarget + "</p>") + "</div>";
   }
   var listEl = $("#stats-list");
   listEl.className = kind === "income" ? "kind-income" : "kind-expense";
@@ -1399,6 +1427,11 @@ document.addEventListener("click", function (e) {
   }
   if (act === "stat-kind") {
     ui.statKind = el.dataset.kind;
+    renderStats();
+    return;
+  }
+  if (act === "stat-group") {
+    ui.statGroup = el.dataset.group;
     renderStats();
     return;
   }
