@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>轻记账 · 多币种记账</title>
+<title>Piggy Bank</title>
 <meta name="description" content="人民币 / 港币 / 美元独立记账，类别与月度预算比较，按账户统计与可选返现描述的离线 PWA">
 <meta name="theme-color" content="#0F766E">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="轻记账">
+<meta name="apple-mobile-web-app-title" content="Piggy Bank">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg" sizes="any">
 <link rel="icon" type="image/png" href="icons/icon-192.png" sizes="192x192">
@@ -260,7 +260,7 @@ body.sheet-open{overflow:hidden;}
 <div class="app">
   <!-- ===== 顶部栏（标题可点击自定义；无 logo、无副标题） ===== -->
   <header class="app-header">
-    <h1 id="app-title" data-action="rename-title" role="button" tabindex="0" title="点击修改应用名称" aria-label="修改应用名称">轻记账</h1>
+    <h1 id="app-title" data-action="rename-title" role="button" tabindex="0" title="点击修改应用名称" aria-label="修改应用名称">Piggy Bank</h1>
   </header>
 
   <main>
@@ -387,8 +387,8 @@ var CURRENCIES = {
   USD: { symbol: "US$", label: "美元" }
 };
 var CUR_ORDER = ["CNY", "HKD", "USD"];
-var EXP_CATS = ["餐饮", "交通", "购物", "居住", "娱乐", "医疗", "教育", "其他"];
-var INC_CATS = ["工资", "奖金", "兼职", "理财", "退款", "其他"];
+var EXP_CATS = ["餐饮", "交通", "购物", "住宿", "其他"];
+var INC_CATS = ["工资", "其他"];
 /* 自定义类别：state.categories = { expense: [名字...], income: [名字...] }，只存用户自定义名；
    内置类别由上面常量兜底，不迁移、不删除。合并后的完整列表用 allCats(kind) 取。 */
 function normalizeCategories(c) {
@@ -1112,7 +1112,7 @@ function sheetHead(title) {
 
 /* 应用标题自定义（仅页面内标题，manifest 安装名保持静态） */
 var APP_TITLE_KEY = "app_title";
-var DEFAULT_APP_TITLE = "轻记账";
+var DEFAULT_APP_TITLE = "Piggy Bank";
 function getAppTitle() {
   try { return (localStorage.getItem(APP_TITLE_KEY) || "").trim() || DEFAULT_APP_TITLE; }
   catch (e) { return DEFAULT_APP_TITLE; }
@@ -1121,14 +1121,14 @@ function applyAppTitle() {
   var t = getAppTitle();
   var h = document.getElementById("app-title");
   if (h) h.textContent = t;
-  document.title = (t === DEFAULT_APP_TITLE) ? "轻记账 · 多币种记账" : t;
+  document.title = t;
 }
 function renameSheetHTML() {
   return sheetHead("修改应用名称") +
-    '<div class="field-label">页面标题（保存在本机；主屏安装名仍为 manifest 中的「轻记账」）</div>' +
+    '<div class="field-label">页面标题（保存在本机；主屏安装名仍为 manifest 中的「Piggy Bank」）</div>' +
     '<input id="rename-input" class="input" maxlength="20" placeholder="输入新名称" value="' + esc(getAppTitle()) + '">' +
     '<button class="btn-primary" data-action="save-title">保存名称</button>' +
-    '<button class="btn-danger-ghost" data-action="reset-title">恢复默认「轻记账」</button>';
+    '<button class="btn-danger-ghost" data-action="reset-title">恢复默认「Piggy Bank」</button>';
 }
 function renderSheet() {
   var panel = $("#sheet-panel");
@@ -1346,7 +1346,7 @@ function exportData() {
   var url = URL.createObjectURL(blob);
   var a = document.createElement("a");
   a.href = url;
-  a.download = "轻记账备份-" + todayStr() + ".json";
+  a.download = "Piggy Bank备份-" + todayStr() + ".json";
   document.body.appendChild(a);
   a.click();
   a.remove();

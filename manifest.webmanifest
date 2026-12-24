@@ -1,6 +1,6 @@
 {
-  "name": "轻记账 · 多币种记账",
-  "short_name": "轻记账",
+  "name": "Piggy Bank",
+  "short_name": "Piggy Bank",
   "description": "支持人民币 / 港币 / 美元独立记账、月度与分类预算比较、按账户统计与可选返现描述的离线 PWA",
   "start_url": "./index.html",
   "scope": "./",
@@ -9,7 +9,7 @@
   "background_color": "#F5F6F8",
   "theme_color": "#0F766E",
   "lang": "zh-CN",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "icons": [
     {
       "src": "icons/icon.svg",
