@@ -1,6 +1,13 @@
 /**
  * Piggy Bank · Google Sheet 双向同步与 Agent 自动记账脚本 (Google Apps Script)
  *
+ * 同步规则（v0.3）：
+ * - 删除以墓碑行保留（deleted=true），pull 必须返回墓碑，其他端据此删除本地副本；
+ *   服务端绝不物理删除墓碑行，否则持有旧副本的端会把已删条目重新推回（复活）。
+ * - 合并逐条按 id/key：updatedAt 新者胜，平局删除胜，再平局按内容稳定排序；
+ *   被拒绝的旧版本在响应 conflicts 中回报，不静默吞掉。
+ * - 客户端时钟超前超过 5 分钟的 updatedAt 钳制到服务端时间，避免未来时间戳长期压制其他端。
+ *
  * 使用方法：
  * 1. 新建或打开你的 Google Sheet
  * 2. 菜单栏：扩展程序 -> Apps Script
@@ -198,11 +205,19 @@ function handlePing_() {
     var sh = ss.getSheetByName(name);
     counts[name] = Math.max(0, sh.getLastRow() - 1);
   });
+  var data = readAllNormalized_(ss, false);
+  var liveCounts = {
+    Records: data.records.filter(function (x) { return !x.deleted; }).length,
+    Accounts: data.accounts.filter(function (x) { return !x.deleted; }).length,
+    Budgets: data.budgets.filter(function (x) { return !x.deleted; }).length,
+    Categories: data.categories.filter(function (x) { return !x.deleted; }).length
+  };
   return jsonResp_({
     ok: true,
     serverTime: Date.now(),
     spreadsheetName: ss.getName(),
-    counts: counts
+    counts: counts,
+    liveCounts: liveCounts
   });
 }
 
@@ -224,7 +239,8 @@ function handleSync_(body) {
   var remote = readAllNormalized_(ss, true);
   var now = Date.now();
 
-  var mergedAccounts = mergeByKey_(remote.accounts, sanitizeAccounts_(body.accounts, now), "id");
+  var acctMerge = mergeByKeyDetailed_(remote.accounts, sanitizeAccounts_(body.accounts, now), "id", "accounts");
+  var mergedAccounts = acctMerge.items;
   var acctNameById = {};
   var acctIdByName = {};
   mergedAccounts.forEach(function (a) {
@@ -235,14 +251,17 @@ function handleSync_(body) {
   });
 
   var clientRecords = sanitizeRecords_(body.records, acctNameById, acctIdByName, now);
-  var mergedRecords = mergeByKey_(remote.records, clientRecords, "id");
+  var recMerge = mergeByKeyDetailed_(remote.records, clientRecords, "id", "records");
+  var mergedRecords = recMerge.items;
   mergedRecords.forEach(function (r) {
     if (r.accountId && acctNameById[r.accountId]) r.accountName = acctNameById[r.accountId];
     else if (!r.accountId && r.accountName && acctIdByName[r.accountName]) r.accountId = acctIdByName[r.accountName];
   });
 
-  var mergedBudgets = mergeByKey_(remote.budgets, sanitizeBudgets_(body.budgets, now), "key");
-  var mergedCategories = mergeByKey_(remote.categories, sanitizeCategories_(body.categories, now), "id");
+  var budMerge = mergeByKeyDetailed_(remote.budgets, sanitizeBudgets_(body.budgets, now), "key", "budgets");
+  var mergedBudgets = budMerge.items;
+  var catMerge = mergeByKeyDetailed_(remote.categories, sanitizeCategories_(body.categories, now), "id", "categories");
+  var mergedCategories = catMerge.items;
 
   writeSheetRows_(ss, "Accounts", SHEET_SCHEMAS.Accounts, mergedAccounts);
   writeSheetRows_(ss, "Records", SHEET_SCHEMAS.Records, mergedRecords);
@@ -255,13 +274,23 @@ function handleSync_(body) {
     records: mergedRecords,
     accounts: mergedAccounts,
     budgets: mergedBudgets,
-    categories: mergedCategories
+    categories: mergedCategories,
+    conflicts: recMerge.conflicts.concat(acctMerge.conflicts, budMerge.conflicts, catMerge.conflicts),
+    accepted: {
+      records: recMerge.accepted, accounts: acctMerge.accepted,
+      budgets: budMerge.accepted, categories: catMerge.accepted
+    },
+    rejected: {
+      records: recMerge.rejected, accounts: acctMerge.rejected,
+      budgets: budMerge.rejected, categories: catMerge.rejected
+    }
   });
 }
 
 function handleOverwriteRemote_(body) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var now = Date.now();
+  var remote = readAllNormalized_(ss, true);
 
   var accounts = sanitizeAccounts_(body.accounts, now);
   var acctNameById = {};
@@ -275,6 +304,12 @@ function handleOverwriteRemote_(body) {
   var records = sanitizeRecords_(body.records, acctNameById, acctIdByName, now);
   var budgets = sanitizeBudgets_(body.budgets, now);
   var categories = sanitizeCategories_(body.categories, now);
+
+  /* 覆盖不物理清除云端独有条目：转为墓碑保留，其他端同步时据此删除，避免复活 */
+  accounts = retainAbsentAsTombstones_(remote.accounts, accounts, "id", now);
+  records = retainAbsentAsTombstones_(remote.records, records, "id", now);
+  budgets = retainAbsentAsTombstones_(remote.budgets, budgets, "key", now);
+  categories = retainAbsentAsTombstones_(remote.categories, categories, "id", now);
 
   writeSheetRows_(ss, "Accounts", SHEET_SCHEMAS.Accounts, accounts);
   writeSheetRows_(ss, "Records", SHEET_SCHEMAS.Records, records);
@@ -323,13 +358,19 @@ function handleAddRecord_(body) {
   var toAdd = sanitizeRecords_(inputList, acctNameById, acctIdByName, now);
   if (!toAdd.length) return jsonResp_({ ok: false, error: "没有有效的流水记录" });
 
-  var merged = mergeByKey_(remote.records, toAdd, "id");
-  writeSheetRows_(ss, "Records", SHEET_SCHEMAS.Records, merged);
+  var existingById = {};
+  remote.records.forEach(function (r) { existingById[r.id] = r; });
+  var duplicates = toAdd.filter(function (r) { return !!existingById[r.id]; })
+    .map(function (r) { return r.id; });
+  var mergeRes = mergeByKeyDetailed_(remote.records, toAdd, "id", "records");
+  writeSheetRows_(ss, "Records", SHEET_SCHEMAS.Records, mergeRes.items);
 
   return jsonResp_({
     ok: true,
     serverTime: Date.now(),
-    added: toAdd
+    added: toAdd,
+    duplicates: duplicates,
+    conflicts: mergeRes.conflicts
   });
 }
 
@@ -344,14 +385,15 @@ function readAllNormalized_(ss, backfill) {
 
   rawAccounts.forEach(function (row) {
     var name = String(row.name || "").trim();
-    if (!name) return;
+    var rowDeleted = toBool_(row.deleted);
+    if (!name && !rowDeleted) return; /* 删除墓碑即使 name 为空也必须保留并返回 */
     var id = String(row.id || "").trim();
     var createdAt = toNum_(row.createdAt);
     var updatedAt = toNum_(row.updatedAt);
     if (!id) { id = genId_(); acctDirty = true; }
     if (!createdAt) { createdAt = now; acctDirty = true; }
     if (!updatedAt) { updatedAt = createdAt; acctDirty = true; }
-    var deleted = toBool_(row.deleted);
+    var deleted = rowDeleted;
     var item = {
       id: id,
       name: name.slice(0, 80),
@@ -360,7 +402,11 @@ function readAllNormalized_(ss, backfill) {
       cashbackDesc: String(row.cashbackDesc || "").slice(0, 160),
       createdAt: createdAt,
       updatedAt: updatedAt,
-      deleted: deleted
+      deleted: deleted,
+      /* Sheet 无对应列的扩展字段默认值；客户端本地值优先，见 PWA applyAuthoritative */
+      openingBalance: 0,
+      archived: false,
+      sortOrder: 0
     };
     accounts.push(item);
     if (!deleted) {
@@ -374,10 +420,11 @@ function readAllNormalized_(ss, backfill) {
   var records = [];
   var recDirty = false;
   rawRecords.forEach(function (row) {
+    var rowDeleted = toBool_(row.deleted);
     var amount = Number(row.amount);
-    if (!isFinite(amount) || amount <= 0) return;
+    if (!rowDeleted && (!isFinite(amount) || amount <= 0)) return;
     var dateStr = normalizeDate_(row.date);
-    if (!dateStr) return;
+    if (!dateStr && !rowDeleted) return; /* 删除墓碑即使金额为 0 / 日期为空也必须保留并返回 */
     var type = String(row.type || "expense").trim();
     if (!VALID_TYPES[type]) type = "expense";
     var currency = String(row.currency || "CNY").trim().toUpperCase();
@@ -403,7 +450,7 @@ function readAllNormalized_(ss, backfill) {
       id: id,
       date: dateStr,
       type: type,
-      amount: round2_(amount),
+      amount: isFinite(amount) ? round2_(amount) : 0,
       currency: currency,
       category: String(row.category || "其他").trim().slice(0, 80) || "其他",
       accountId: accountId,
@@ -411,7 +458,7 @@ function readAllNormalized_(ss, backfill) {
       note: String(row.note || "").slice(0, 200),
       createdAt: createdAt,
       updatedAt: updatedAt,
-      deleted: toBool_(row.deleted)
+      deleted: rowDeleted
     });
   });
   if (backfill && recDirty) writeSheetRows_(ss, "Records", SHEET_SCHEMAS.Records, records);
@@ -451,8 +498,10 @@ function readAllNormalized_(ss, backfill) {
     var kind = String(row.kind || "expense").trim();
     if (!VALID_TYPES[kind]) return;
     var name = String(row.name || "").trim().slice(0, 80);
-    if (!name) return;
+    var rowDeleted = toBool_(row.deleted);
+    if (!name && !rowDeleted) return;
     var id = String(row.id || "").trim();
+    if (!id && !name) return;
     if (!id) { id = kind + "|" + name; catDirty = true; }
     var updatedAt = toNum_(row.updatedAt);
     if (!updatedAt) { updatedAt = now; catDirty = true; }
@@ -461,7 +510,7 @@ function readAllNormalized_(ss, backfill) {
       kind: kind,
       name: name,
       updatedAt: updatedAt,
-      deleted: toBool_(row.deleted)
+      deleted: rowDeleted
     });
   });
   if (backfill && catDirty) writeSheetRows_(ss, "Categories", SHEET_SCHEMAS.Categories, categories);
@@ -520,8 +569,8 @@ function sanitizeAccounts_(arr, now) {
     if (!name && !a.deleted) return;
     var id = String(a.id || "").trim() || genId_();
     var createdAt = toNum_(a.createdAt) || now;
-    var updatedAt = toNum_(a.updatedAt) || createdAt;
-    out.push({
+    var updatedAt = clampFuture_(toNum_(a.updatedAt) || createdAt, now);
+    var item = {
       id: id,
       name: name.slice(0, 80),
       type: String(a.type || "cash").trim().slice(0, 30) || "cash",
@@ -530,7 +579,11 @@ function sanitizeAccounts_(arr, now) {
       createdAt: createdAt,
       updatedAt: updatedAt,
       deleted: toBool_(a.deleted)
-    });
+    };
+    if (typeof a.openingBalance === "number" && isFinite(a.openingBalance)) item.openingBalance = a.openingBalance;
+    if (typeof a.archived === "boolean") item.archived = a.archived;
+    if (typeof a.sortOrder === "number" && isFinite(a.sortOrder)) item.sortOrder = a.sortOrder;
+    out.push(item);
   });
   return out;
 }
@@ -541,9 +594,9 @@ function sanitizeRecords_(arr, acctNameById, acctIdByName, now) {
   arr.forEach(function (r) {
     if (!r || typeof r !== "object") return;
     var deleted = toBool_(r.deleted);
-    var id = String(r.id || "").trim() || genId_();
+    var id = String(r.id || r.clientRequestId || "").trim() || genId_();
     var createdAt = toNum_(r.createdAt) || now;
-    var updatedAt = toNum_(r.updatedAt) || createdAt;
+    var updatedAt = clampFuture_(toNum_(r.updatedAt) || createdAt, now);
     var amount = Number(r.amount);
     if (!deleted && (!isFinite(amount) || amount <= 0)) return;
     var dateStr = normalizeDate_(r.date) || Utilities.formatDate(new Date(now), Session.getScriptTimeZone(), "yyyy-MM-dd");
@@ -580,7 +633,7 @@ function sanitizeBudgets_(arr, now) {
     var currency = VALID_CURRENCIES[b.currency] ? b.currency : "CNY";
     var category = String(b.category || "").trim().slice(0, 80);
     var key = String(b.key || "").trim() || (month + "|" + currency + "|" + category);
-    var updatedAt = toNum_(b.updatedAt) || now;
+    var updatedAt = clampFuture_(toNum_(b.updatedAt) || now, now);
     var amount = Number(b.amount);
     if (!isFinite(amount) || amount < 0) amount = 0;
     out.push({
@@ -606,7 +659,7 @@ function sanitizeCategories_(arr, now) {
     var name = String(c.name || "").trim().slice(0, 80);
     if (!name && !c.deleted) return;
     var id = String(c.id || "").trim() || (kind + "|" + name);
-    var updatedAt = toNum_(c.updatedAt) || now;
+    var updatedAt = clampFuture_(toNum_(c.updatedAt) || now, now);
     out.push({
       id: id,
       kind: kind,
@@ -618,14 +671,37 @@ function sanitizeCategories_(arr, now) {
   return out;
 }
 
-function mergeByKey_(remoteArr, clientArr, keyField) {
+/* SYNC-CORE-START 与 PWA index.html 中同名规则保持一致；tests 会抽取本段验证 */
+function stableSyncString_(v) {
+  if (v === null || v === undefined) return "null";
+  if (Array.isArray(v)) return "[" + v.map(stableSyncString_).join(",") + "]";
+  if (typeof v === "object") {
+    return "{" + Object.keys(v).sort().map(function (k) {
+      return JSON.stringify(k) + ":" + stableSyncString_(v[k]);
+    }).join(",") + "}";
+  }
+  return JSON.stringify(v);
+}
+function compareSyncItems_(a, b) {
+  var ua = toNum_(a && a.updatedAt), ub = toNum_(b && b.updatedAt);
+  if (ua !== ub) return ua > ub ? 1 : -1;
+  var da = !!(a && a.deleted), db = !!(b && b.deleted);
+  if (da !== db) return da ? 1 : -1;
+  var sa = stableSyncString_(a), sb = stableSyncString_(b);
+  if (sa === sb) return 0;
+  return sa > sb ? 1 : -1;
+}
+/* SYNC-CORE-END */
+
+function mergeByKeyDetailed_(remoteArr, clientArr, keyField, kind) {
   var map = {};
   var order = [];
+  var conflicts = [], accepted = [], rejected = [];
   remoteArr.forEach(function (item) {
     var k = String(item[keyField] || "");
     if (!k) return;
+    if (!map[k]) order.push(k);
     map[k] = item;
-    order.push(k);
   });
   clientArr.forEach(function (item) {
     var k = String(item[keyField] || "");
@@ -633,11 +709,53 @@ function mergeByKey_(remoteArr, clientArr, keyField) {
     if (!map[k]) {
       map[k] = item;
       order.push(k);
-    } else if (toNum_(item.updatedAt) >= toNum_(map[k].updatedAt)) {
+      accepted.push(k);
+      return;
+    }
+    var existing = map[k];
+    if (stableSyncString_(existing) === stableSyncString_(item)) {
+      accepted.push(k); /* 幂等重复推送 */
+      return;
+    }
+    if (compareSyncItems_(item, existing) > 0) {
       map[k] = item;
+      accepted.push(k);
+    } else {
+      rejected.push(k);
+      conflicts.push({
+        kind: kind || "items", key: k, winner: "remote",
+        localUpdatedAt: toNum_(item.updatedAt),
+        remoteUpdatedAt: toNum_(existing.updatedAt),
+        localDeleted: !!item.deleted,
+        remoteDeleted: !!existing.deleted
+      });
     }
   });
-  return order.map(function (k) { return map[k]; });
+  return {
+    items: order.map(function (k) { return map[k]; }),
+    conflicts: conflicts, accepted: accepted, rejected: rejected
+  };
+}
+function mergeByKey_(remoteArr, clientArr, keyField) {
+  return mergeByKeyDetailed_(remoteArr, clientArr, keyField).items;
+}
+function retainAbsentAsTombstones_(remoteArr, clientArr, keyField, now) {
+  var clientKeys = {};
+  clientArr.forEach(function (item) { clientKeys[String(item[keyField] || "")] = true; });
+  var out = clientArr.slice();
+  remoteArr.forEach(function (item) {
+    var k = String(item[keyField] || "");
+    if (!k || clientKeys[k]) return;
+    var tomb = {};
+    Object.keys(item).forEach(function (f) { tomb[f] = item[f]; });
+    tomb.deleted = true;
+    tomb.updatedAt = Math.max(now, toNum_(item.updatedAt));
+    out.push(tomb);
+  });
+  return out;
+}
+function clampFuture_(updatedAt, now) {
+  return updatedAt > now + 300000 ? now : updatedAt;
 }
 
 /* ---------- 小工具 ---------- */

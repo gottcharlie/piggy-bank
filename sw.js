@@ -1,6 +1,6 @@
 /* 轻记账 Service Worker：离线缓存应用外壳，数据全部保存在本机 localStorage */
 var CACHE_PREFIX = "pwa-ledger-";
-var CACHE = CACHE_PREFIX + "v0.2.3";
+var CACHE = CACHE_PREFIX + "v0.5.3";
 var ASSETS = [
   "./", "./index.html", "./manifest.webmanifest",
   "./icons/icon.svg", "./icons/icon-192.png", "./icons/icon-512.png",

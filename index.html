@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Piggy Bank</title>
-<meta name="description" content="人民币 / 港币 / 美元独立记账，类别与月度预算比较，按账户统计与可选返现描述的离线 PWA">
-<meta name="theme-color" content="#0F766E">
+<meta name="description" content="人民币 / 港币 / 美元独立记账，类别与月度预算比较，分类统计与可选返现描述的离线 PWA">
+<meta name="theme-color" content="#faf9f7">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,349 +15,443 @@
 <link rel="icon" type="image/png" href="icons/icon-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
 <style>
-/* ============ 设计变量与基础重置 ============ */
+/* ============ 设计变量（与 Muse「个人记账」空间一致） ============ */
 :root{
-  --bg:#F5F6F8; --card:#FFFFFF; --ink:#111827; --ink-2:#6B7280; --ink-3:#9CA3AF;
-  --line:#ECEEF1; --brand:#0F766E; --brand-dark:#0B5C55; --brand-soft:#CCFBF1;
-  --exp:#16A34A; --inc:#DC2626; --ok:#16A34A; --danger:#DC2626; --warn:#D97706; --amber-soft:#FEF3C7;
-  --radius:16px; --nav-h:56px;
+  --bg:#faf9f7; --surface:#ffffff; --card:#ffffff;
+  --text:#1d1a16; --ink:#1d1a16; --dim:#7a736a; --ink-2:#7a736a; --ink-3:#a39a8d;
+  --border:#e8e2d9; --line:#e8e2d9;
+  --accent:#e4572e; --brand:#e4572e; --brand-dark:#c94a26; --brand-soft:rgba(228,87,46,.10);
+  --income:#e4572e; --inc:#e4572e; --expense:#0e7c61; --exp:#0e7c61;
+  --inc-soft:rgba(228,87,46,.10); --exp-soft:rgba(14,124,97,.08);
+  --ok:#0e7c61; --danger:#e4572e; --warn:#b45309; --amber-soft:#fef3c7;
+  --radius:16px; --nav-h:58px;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#171512; --surface:#221f1b; --card:#221f1b;
+    --text:#f3efe9; --ink:#f3efe9; --dim:#a39a8d; --ink-2:#a39a8d; --ink-3:#7a736a;
+    --border:#37322b; --line:#37322b;
+    --accent:#ff7a4d; --brand:#ff7a4d; --brand-dark:#ff7a4d; --brand-soft:rgba(255,122,77,.14);
+    --income:#ff7a4d; --inc:#ff7a4d; --expense:#3ec79f; --exp:#3ec79f;
+    --inc-soft:rgba(255,122,77,.14); --exp-soft:rgba(62,199,159,.12);
+    --ok:#3ec79f; --danger:#ff7a4d; --warn:#fbbf24; --amber-soft:rgba(251,191,36,.14);
+  }
 }
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{height:100%;}
 body{
-  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
-  background:#E9ECEF; color:var(--ink); font-size:15px; line-height:1.5;
+  font-family:"PingFang SC","Hiragino Sans GB","Noto Sans SC",system-ui,-apple-system,BlinkMacSystemFont,"Microsoft YaHei",sans-serif;
+  background:var(--bg); color:var(--text); font-size:15px; line-height:1.5;
   -webkit-font-smoothing:antialiased;
 }
 button{font-family:inherit;border:0;background:none;cursor:pointer;color:inherit;}
 input,select{font-family:inherit;}
-input{ -webkit-appearance:none; appearance:none; }
+input{-webkit-appearance:none;appearance:none;}
 .hidden{display:none !important;}
 svg{display:block;}
+.num,.txn-amt,.rank-amt,.bf-used,.cb-frac,.sum-balance,.sum-flow,.stat-month-amt{font-variant-numeric:tabular-nums;}
 
-/* ============ 应用容器（手机宽度居中） ============ */
-.app{max-width:480px;margin:0 auto;min-height:100dvh;background:var(--bg);position:relative;box-shadow:0 0 44px rgba(17,24,39,.10);}
-.app-header{
-  position:sticky;top:0;z-index:20;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:10px;
-  /* 独立 PWA 全屏时顶部预留 iOS 状态栏/刘海安全区；普通浏览器 env 为 0，仍保持约 52px 高 */
-  padding:calc(env(safe-area-inset-top,0px) + 6px) 16px 6px;
-  background:#F5F6F8;
-  border-bottom:1px solid var(--line);
-}
-.app-header h1{font-size:17px;font-weight:800;letter-spacing:.2px;margin:0;cursor:pointer;display:flex;align-items:center;min-width:0;}
-.app-header h1:active{opacity:.6;}
-.sync-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink-2);font-size:12px;font-weight:600;cursor:pointer;flex:0 0 auto;}
-.sync-pill:active{opacity:.7;}
-.sync-dot{width:7px;height:7px;border-radius:50%;background:#9ca3af;flex:0 0 auto;}
-.sync-dot.ok{background:var(--brand);}
-.sync-dot.syncing{background:#d97706;}
-.sync-dot.err{background:#dc2626;}
-.sync-status-box{padding:10px 12px;border-radius:10px;background:var(--bg);font-size:12.5px;color:var(--ink-2);line-height:1.5;margin-bottom:12px;word-break:break-word;}
-.field-input{display:block;width:100%;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);font-size:14px;outline:none;box-sizing:border-box;}
-.field-input:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft);}
-.sync-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;font-size:14px;color:var(--ink);cursor:pointer;}
-.sync-toggle input[type="checkbox"]{appearance:auto;-webkit-appearance:checkbox;flex:0 0 auto;width:20px;height:20px;margin:0;accent-color:var(--brand);cursor:pointer;}
-.sync-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;}
-.sync-actions button{padding:10px 8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer;}
-.sync-actions button.primary{background:var(--brand);border-color:var(--brand);color:#fff;}
-.sync-actions button.danger{color:#dc2626;}
-.sync-actions button:active{opacity:.75;}
-.sync-actions .full{grid-column:1 / -1;}
-main{padding:14px 14px calc(98px + env(safe-area-inset-bottom));}
-body[data-route="records"] main{padding-bottom:calc(152px + env(safe-area-inset-bottom));}
+/* ============ 容器：单列居中 max-w ~672px ============ */
+.app{max-width:672px;margin:0 auto;min-height:100dvh;background:var(--bg);position:relative;}
+main{padding:4px 16px calc(168px + env(safe-area-inset-bottom));}
 .view{display:none;animation:fade .22s ease;}
 .view.active{display:block;}
 @keyframes fade{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
 
+/* ============ 顶部：月份切换 + 同步 pill + 状态行 ============ */
+.app-header{padding:calc(env(safe-area-inset-top,0px) + 14px) 16px 0;}
+.top-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px;}
+.month-switcher{display:flex;align-items:center;gap:6px;min-width:0;}
+.month-switcher button{width:36px;height:36px;border-radius:50%;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--text);flex:none;}
+.month-switcher button:active{opacity:.65;}
+.month-switcher svg{width:18px;height:18px;}
+.month-title{font-size:20px;font-weight:600;white-space:nowrap;padding:0 2px;}
+
+.sync-pill{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:13.5px;font-weight:500;cursor:pointer;flex:0 0 auto;max-width:46vw;}
+.sync-pill:active{opacity:.7;}
+.sync-pill svg{width:16px;height:16px;flex:none;}
+.sync-pill.syncing svg{animation:spin 1s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.sync-dot{width:7px;height:7px;border-radius:50%;background:var(--ink-3);flex:0 0 auto;}
+.sync-dot.ok{background:var(--expense);}
+.sync-dot.syncing{background:var(--warn);}
+.sync-dot.err{background:var(--income);}
+.sync-dot.pending{background:var(--warn);}
+#sync-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sync-status-line{font-size:12.5px;color:var(--dim);margin:6px 2px 12px;min-height:18px;}
+.conflict-banner{background:#fffbeb;border:1px solid #fde68a;border-radius:16px;padding:14px 16px;margin-bottom:12px;color:#92400e;font-size:13px;line-height:1.6;}
+@media (prefers-color-scheme:dark){.conflict-banner{background:rgba(251,191,36,.10);border-color:rgba(251,191,36,.35);color:#fcd34d;}}
+.conflict-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;margin-bottom:4px;}
+.conflict-head button{color:inherit;font-size:13px;font-weight:600;padding:2px 6px;flex:none;}
+.sync-conflicts{padding:12px 14px;border-radius:12px;background:#fffbeb;border:1px solid #fde68a;font-size:12.5px;color:#92400e;line-height:1.6;margin-bottom:12px;word-break:break-word;}
+@media (prefers-color-scheme:dark){.sync-conflicts{background:rgba(251,191,36,.10);border-color:rgba(251,191,36,.35);color:#fcd34d;}}
+.sync-conflicts-title{font-weight:600;margin-bottom:4px;}
+.sync-status-box{padding:12px 14px;border-radius:12px;background:var(--bg);font-size:12.5px;color:var(--dim);line-height:1.6;margin-bottom:12px;word-break:break-word;}
+.field-input{display:block;width:100%;height:46px;padding:0 14px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text);font-size:14px;outline:none;}
+.field-input:focus{border-color:var(--accent);}
+.sync-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;font-size:14px;cursor:pointer;}
+.sync-toggle input[type="checkbox"]{appearance:auto;-webkit-appearance:checkbox;flex:0 0 auto;width:20px;height:20px;margin:0;accent-color:var(--accent);cursor:pointer;}
+.sync-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;}
+.sync-actions button{padding:11px 8px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:13.5px;font-weight:500;cursor:pointer;}
+.sync-actions button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;}
+.sync-actions button.danger{color:var(--income);}
+.sync-actions button:active{opacity:.75;}
+.sync-actions .full{grid-column:1 / -1;}
+
 /* ============ 通用组件 ============ */
-.card{background:var(--card);border-radius:var(--radius);padding:16px;margin-bottom:12px;box-shadow:0 1px 2px rgba(17,24,39,.05);}
-.card-title{font-size:15px;font-weight:700;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
-.card-title .hint{font-size:12px;font-weight:400;color:var(--ink-3);}
-.month-bar{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 12px;}
-.month-bar .m-label{font-size:16px;font-weight:700;min-width:132px;text-align:center;}
-.month-bar button{width:34px;height:34px;border-radius:10px;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--ink);}
-.month-bar button:active{background:#F1F3F5;}
-.month-bar svg{width:18px;height:18px;}
-.seg{display:flex;background:#F1F3F5;border-radius:11px;padding:3px;gap:3px;}
-.seg button{flex:1;height:36px;border-radius:9px;font-size:14px;color:var(--ink-2);font-weight:500;white-space:nowrap;}
-.seg button.active{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(17,24,39,.12);font-weight:600;}
+.card{background:var(--surface);border-radius:var(--radius);padding:20px;margin-bottom:12px;}
+.card-title{font-size:15px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.card-title .hint{font-size:12px;font-weight:400;color:var(--dim);}
+.seg{display:flex;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:3px;gap:2px;}
+.seg button{flex:1;height:34px;border-radius:999px;font-size:13.5px;color:var(--dim);font-weight:500;white-space:nowrap;padding:0 10px;}
+.seg button.active{background:var(--text);color:var(--bg);font-weight:600;}
+.seg button.disabled{opacity:.35;pointer-events:none;}
+/* 记账弹层支出/收入切换：选中态为绿/主题橙红底白字 */
+.seg.type-toggle{border:0;background:transparent;padding:0;gap:8px;}
+.seg.type-toggle button{height:46px;border-radius:12px;background:var(--bg);color:var(--dim);font-size:15px;}
+.seg.type-toggle button[data-type="expense"].active{background:var(--expense);color:#fff;font-weight:600;}
+.seg.type-toggle button[data-type="income"].active{background:var(--income);color:#fff;font-weight:600;}
 .chips{display:flex;flex-wrap:wrap;gap:8px;}
-.chip{padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13.5px;color:var(--ink);}
-.chip.active{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600;}
+.chip{padding:8px 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font-size:13.5px;color:var(--text);}
+.chip.active{background:var(--text);border-color:var(--text);color:var(--bg);font-weight:600;}
 .chip.disabled{opacity:.4;pointer-events:none;}
-.field-label{font-size:13px;color:var(--ink-2);margin:16px 0 7px;font-weight:500;}
-.input{width:100%;height:46px;border:1px solid var(--line);border-radius:12px;padding:0 14px;font-size:16px;background:#FBFCFD;color:var(--ink);outline:none;}
-.input:focus{border-color:var(--brand);background:#fff;}
-.btn-primary{width:100%;height:48px;border-radius:13px;background:var(--brand);color:#fff;font-size:16px;font-weight:600;margin-top:20px;}
-.btn-primary:active{background:var(--brand-dark);}
-.btn-danger-ghost{width:100%;height:44px;border-radius:12px;color:var(--danger);font-size:15px;margin-top:10px;font-weight:500;}
-.pbar{height:8px;border-radius:999px;background:#EEF1F4;overflow:hidden;margin-top:10px;}
-.pbar > i{display:block;height:100%;border-radius:999px;background:var(--brand);transition:width .35s ease;}
-.pbar > i.warn{background:var(--warn);}
-.pbar > i.over{background:var(--danger);}
-.empty{text-align:center;padding:52px 24px;color:var(--ink-2);}
-.empty svg{width:46px;height:46px;opacity:.32;margin:0 auto 12px;}
+.chip.orphan{border-style:dashed;color:var(--dim);}
+.field-label{font-size:13px;color:var(--dim);margin:16px 0 8px;font-weight:500;}
+.input{width:100%;height:46px;border:1px solid var(--border);border-radius:12px;padding:0 14px;font-size:15px;background:var(--bg);color:var(--text);outline:none;}
+.input:focus{border-color:var(--accent);}
+select.input{appearance:auto;-webkit-appearance:auto;}
+.btn-primary{width:100%;height:52px;border-radius:12px;background:var(--accent);color:#fff;font-size:16px;font-weight:600;margin-top:22px;}
+.btn-primary:active{opacity:.85;}
+.btn-danger-ghost{width:100%;height:46px;border-radius:12px;color:var(--accent);font-size:15px;margin-top:8px;font-weight:500;}
+.pbar{height:8px;border-radius:999px;background:var(--border);overflow:hidden;margin-top:10px;}
+.pbar > i{display:block;height:100%;border-radius:999px;background:var(--expense);transition:width .35s ease;}
+.pbar > i.warn{background:var(--expense);}
+.pbar > i.over{background:var(--expense);}
+.empty{text-align:center;padding:44px 24px;color:var(--dim);}
+.empty svg{width:44px;height:44px;opacity:.35;margin:0 auto 12px;}
 .empty p{font-size:14px;line-height:1.8;}
-/* 账户类型徽章已移除：账户卡、统计行、表单均不再展示类型 pill；内部 type 仅作旧数据兼容 */
-.rank-amt.income{color:var(--inc);}
+.gesture-hint{text-align:center;font-size:12px;color:var(--ink-3);margin:4px 0 14px;line-height:1.6;}
+.pending-tag{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:500;color:var(--warn);}
+.pending-tag svg{width:12px;height:12px;}
+.pill-btn{display:inline-flex;align-items:center;gap:4px;padding:8px 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font-size:13.5px;font-weight:500;color:var(--text);flex:none;}
+.pill-btn:active{opacity:.7;}
+.tab-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 14px;}
+.tab-head h2{font-size:18px;font-weight:600;}
 
-/* 手势提示 */
-.gesture-hint{text-align:center;font-size:12px;color:var(--ink-3);margin:2px 0 14px;line-height:1.6;}
+/* ============ 流水：汇总卡 ============ */
+.summary-card{padding:20px;}
+.sum-seg{padding:2px 0;}
+.sum-seg + .sum-seg{border-top:1px solid var(--border);margin-top:16px;padding-top:16px;}
+.sum-label{font-size:14px;color:var(--dim);}
+.sum-balance{font-size:30px;font-weight:600;line-height:1.25;margin:2px 0 6px;letter-spacing:-.3px;}
+.sum-flow{display:flex;align-items:center;gap:10px;font-size:14px;flex-wrap:wrap;}
+.sum-flow .flow-inc{color:var(--income);}
+.sum-flow .flow-exp{color:var(--expense);}
+.sum-flow .flow-div{width:1px;height:14px;background:var(--border);}
+.sum-empty{color:var(--dim);font-size:14px;padding:6px 0 2px;}
 
-/* ============ 明细视图 ============ */
-.sum-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
-.sum-cell{background:#F8FAFA;border-radius:13px;padding:11px 8px;text-align:center;min-width:0;}
-.sum-cell .c-name{font-size:12px;color:var(--ink-2);font-weight:600;}
-.sum-cell .c-exp{font-size:14.5px;font-weight:700;color:var(--exp);margin-top:5px;white-space:nowrap;}
-.sum-cell .c-inc{font-size:12.5px;font-weight:600;color:var(--inc);margin-top:2px;white-space:nowrap;}
-@media (max-width:360px){
-  .sum-grid{gap:6px;}
-  .sum-cell{padding:9px 2px;}
-  .sum-cell .c-name{font-size:10.5px;}
-  .sum-cell .c-exp{font-size:11.5px;}
-  .sum-cell .c-inc{font-size:10.5px;}
-}
-.day-head{display:flex;align-items:baseline;margin:16px 4px 4px;font-size:12.5px;color:var(--ink-2);}
-.txn{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid #F3F4F6;cursor:pointer;}
-.txn:last-child{border-bottom:0;}
-.txn:active{background:#FAFBFC;}
+/* 搜索 + 类型筛选 */
+.filter-row{display:flex;gap:8px;margin-bottom:16px;align-items:center;}
+.search-pill{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:0 14px;height:42px;}
+.search-pill svg{width:17px;height:17px;color:var(--dim);flex:none;}
+.search-pill input{flex:1;min-width:0;border:0;background:transparent;outline:none;font-size:14px;color:var(--text);height:100%;}
+.search-pill input::placeholder{color:var(--ink-3);}
+.type-filter{flex:none;}
+.type-filter button{flex:none;padding:0 13px;height:34px;}
+
+/* 流水列表：按日分组卡片 */
+.day-head{font-size:14px;font-weight:500;color:var(--dim);margin:18px 2px 8px;}
+.day-head:first-child{margin-top:2px;}
+.day-card{padding:0;overflow:hidden;margin-bottom:4px;}
+.txn{display:flex;align-items:center;gap:12px;padding:14px 16px;cursor:pointer;}
+.txn + .txn{border-top:1px solid var(--border);}
+.txn:active{opacity:.75;}
+.txn-avatar{width:40px;height:40px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;}
+.txn-avatar.exp{background:var(--exp-soft);color:var(--expense);}
+.txn-avatar.inc{background:var(--inc-soft);color:var(--income);}
 .txn-main{flex:1;min-width:0;}
-.txn-cat{font-size:15px;font-weight:600;}
-.txn-sub{font-size:12px;color:var(--ink-2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.txn-amt{font-size:15.5px;font-weight:700;white-space:nowrap;}
-.txn-amt.exp{color:var(--exp);}
-.txn-amt.inc{color:var(--inc);}
+.txn-cat{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.txn-sub{font-size:12px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px;}
+.txn-amt{font-size:15.5px;font-weight:600;white-space:nowrap;}
+.txn-amt.exp{color:var(--expense);}
+.txn-amt.inc{color:var(--income);}
 
-/* ============ 预算视图（分数 + 类别预算 + 克制配色） ============ */
+/* ============ 预算 ============ */
 .budget-head{display:flex;justify-content:space-between;align-items:center;gap:8px;}
-.budget-cur{font-size:15px;font-weight:700;}
+.budget-cur{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;min-width:0;}
+.budget-src{flex:none;font-size:10.5px;font-weight:600;border-radius:999px;padding:2px 8px;line-height:1.5;white-space:nowrap;background:var(--bg);color:var(--dim);border:1px solid var(--border);}
 .budget-score-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap;}
-.budget-frac{display:flex;align-items:baseline;gap:7px;min-width:0;}
-.bf-used{font-size:21px;font-weight:800;color:var(--exp);}
-.bf-sep{color:var(--ink-3);font-size:15px;}
-.bf-total{font-size:14.5px;font-weight:700;color:var(--ink-2);}
-.bf-remain{font-size:12.5px;font-weight:700;margin-top:0;color:#111827;white-space:nowrap;}
-.bf-remain.over{color:var(--danger);}
-.bf-remain.muted{color:var(--ink-3);font-weight:500;}
-.cat-budgets{margin-top:14px;padding-top:12px;border-top:1px solid #F3F4F6;}
+.budget-frac{display:flex;align-items:baseline;gap:6px;min-width:0;font-variant-numeric:tabular-nums;}
+.bf-used{font-size:16px;font-weight:600;color:var(--text);}
+.bf-used.over{color:var(--accent);}
+.bf-sep{color:var(--ink-3);font-size:14px;}
+.bf-total{font-size:14px;color:var(--dim);}
+.bf-remain{font-size:12.5px;color:var(--dim);white-space:nowrap;}
+.bf-remain.over{color:var(--accent);font-weight:600;}
+.bf-remain.muted{color:var(--ink-3);}
+.budget-warn{margin-top:10px;font-size:12px;line-height:1.55;color:var(--warn);background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:7px 10px;}
+@media (prefers-color-scheme:dark){.budget-warn{background:rgba(251,191,36,.10);border-color:rgba(251,191,36,.35);}}
+.cat-budgets{margin-top:14px;padding-top:6px;border-top:1px solid var(--border);}
 .cb-row{margin-top:12px;}
-.cb-row:first-child{margin-top:0;}
-.cb-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;}
-.cb-name{font-weight:600;min-width:0;}
-.cb-frac{font-size:12.5px;color:var(--ink-2);font-weight:600;white-space:nowrap;}
-.cb-used{color:var(--exp);font-weight:700;}
-.cb-frac.over .cb-used{color:var(--danger);}
-.cb-bar{height:6px;border-radius:999px;background:#EEF1F4;margin-top:5px;overflow:hidden;}
-.cb-bar > i{display:block;height:100%;background:var(--brand);border-radius:999px;transition:width .35s ease;}
-.cb-bar > i.warn{background:var(--warn);}
-.cb-bar > i.over{background:var(--danger);}
-.cb-remain{font-size:11px;color:var(--ink-3);margin-top:3px;}
-.cb-remain.over{color:var(--danger);font-weight:600;}
+.cb-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13.5px;}
+.cb-name{font-weight:500;min-width:0;}
+.cb-frac{font-size:12.5px;color:var(--dim);white-space:nowrap;}
+.cb-used{color:var(--text);font-weight:600;}
+.cb-frac.over .cb-used{color:var(--accent);}
+.cb-bar{height:8px;border-radius:999px;background:var(--border);margin-top:6px;overflow:hidden;}
+.cb-bar > i{display:block;height:100%;background:var(--expense);border-radius:999px;transition:width .35s ease;}
+.cb-bar > i.warn{background:var(--expense);}
+.cb-bar > i.over{background:var(--expense);}
+.cb-remain{font-size:11.5px;color:var(--ink-3);margin-top:4px;}
+.cb-remain.over{color:var(--accent);font-weight:600;}
+/* 自定义分类 chips */
+.cat-section{margin-top:22px;}
+.cat-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 2px 12px;}
+.cat-section-title{font-size:15px;font-weight:600;}
+.cat-chips{display:flex;flex-wrap:wrap;gap:8px;}
+.cat-chip{padding:8px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:13.5px;}
+.cat-chip.add{color:var(--dim);border-style:dashed;}
 
-/* 预算编辑弹层：类别预算行 */
+/* 预算编辑弹层 */
 .b-cat-row{display:flex;gap:8px;align-items:center;margin-top:8px;}
 .b-cat-row .b-cat-name{flex:1.35;min-width:0;}
-.b-cat-row .b-cat-amt{flex:0.9;min-width:0;}
-.b-cat-del{flex:none;width:48px;height:46px;border-radius:11px;background:#FEF2F2;color:var(--danger);font-size:12.5px;font-weight:600;}
-.btn-add-cat{width:100%;height:44px;margin-top:10px;border:1.5px dashed #CBD5E1;border-radius:12px;color:var(--brand);font-size:14px;font-weight:600;background:transparent;}
-.btn-add-cat:active{background:#F8FAFA;}
-
-/* 预算卡：长期默认 / 本月临时 / 本月已设 来源标签 */
-.budget-head .budget-src{flex:none;font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 8px;line-height:1.5;white-space:nowrap;}
-.budget-src.src-default{background:var(--brand-soft);color:var(--brand-dark);}
-.budget-src.src-temp{background:var(--amber-soft);color:#B45309;}
-.budget-src.src-custom{background:#EEF1F4;color:var(--ink-2);}
-/* 总预算小于分类预算合计时的配置矛盾提示（不报错、不阻断） */
-.budget-warn{margin-top:10px;font-size:12px;line-height:1.55;color:var(--warn);background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:7px 10px;}
-/* 预算编辑弹层：生效范围 / 总预算自动合计 / 分类下拉 / 恢复长期默认 */
-.scope-tip{font-size:12px;color:var(--ink-3);line-height:1.6;margin:8px 2px 0;}
+.b-cat-row .b-cat-amt{flex:.9;min-width:0;}
+.b-cat-del{flex:none;width:52px;height:46px;border-radius:12px;background:var(--inc-soft);color:var(--income);font-size:12.5px;font-weight:600;}
+.btn-add-cat{width:100%;height:46px;margin-top:10px;border:1.5px dashed var(--border);border-radius:12px;color:var(--dim);font-size:14px;font-weight:500;background:transparent;}
+.scope-tip{font-size:12px;color:var(--ink-3);line-height:1.65;margin:10px 2px 0;}
 .total-auto-row{display:flex;align-items:center;gap:10px;margin-top:8px;}
-.total-auto-row .auto-state{flex:1;min-width:0;font-size:12px;color:var(--ink-3);line-height:1.45;}
-.link-btn{flex:none;height:34px;padding:0 12px;border-radius:9px;background:#EEF2F6;color:var(--brand);font-size:12.5px;font-weight:700;white-space:nowrap;}
-.link-btn:active{background:#E2E8F0;}
-.b-cat-row select.b-cat-name{padding-right:28px;font-size:14px;}
-.btn-ghost-mini{width:100%;height:42px;border-radius:12px;color:var(--ink-2);font-size:14px;font-weight:600;margin-top:10px;background:#F8FAFA;border:1px solid var(--line);}
-.btn-ghost-mini:active{background:#F1F3F5;}
+.total-auto-row .auto-state{flex:1;min-width:0;font-size:12px;color:var(--ink-3);line-height:1.5;}
+.link-btn{flex:none;height:34px;padding:0 12px;border-radius:999px;background:var(--bg);border:1px solid var(--border);color:var(--text);font-size:12.5px;font-weight:500;white-space:nowrap;}
+.btn-ghost-mini{width:100%;height:44px;border-radius:12px;color:var(--dim);font-size:14px;font-weight:500;margin-top:12px;background:var(--bg);border:1px solid var(--border);}
 
-/* 分类管理弹层（纯文字列表，无类别图标） */
+/* 分类管理弹层 */
 .cat-manage-btn{margin-top:2px;}
 .cat-mgmt-tip{font-size:12px;color:var(--ink-3);line-height:1.65;margin:2px 2px 6px;}
-.cat-mgmt-section{margin-top:14px;}
-.cat-mgmt-title{font-size:13.5px;font-weight:700;color:var(--ink-2);margin:0 2px 8px;}
+.cat-mgmt-section{margin-top:16px;}
+.cat-mgmt-title{font-size:13.5px;font-weight:600;color:var(--dim);margin:0 2px 8px;}
 .cat-mgmt-list{display:flex;flex-direction:column;gap:8px;}
-.cat-mgmt-row{display:flex;align-items:center;gap:10px;background:#F8FAFA;border:1px solid var(--line);border-radius:12px;padding:9px 12px;}
-.cat-mgmt-row .nm{flex:1;min-width:0;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.builtin-tag{flex:none;font-size:10.5px;color:var(--ink-3);background:#EEF1F4;border-radius:999px;padding:2px 8px;font-weight:600;}
+.cat-mgmt-row{display:flex;align-items:center;gap:10px;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:9px 12px;}
+.cat-mgmt-row .nm{flex:1;min-width:0;font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .cat-op{flex:none;display:flex;gap:8px;}
-.cat-op button{height:32px;padding:0 12px;border-radius:9px;font-size:12.5px;font-weight:600;}
-.cat-op .op-rename{background:#EEF2F6;color:var(--brand);}
-.cat-op .op-del{background:#FEF2F2;color:var(--danger);}
+.cat-op button{height:32px;padding:0 12px;border-radius:999px;font-size:12.5px;font-weight:500;}
+.cat-op .op-rename{background:var(--surface);border:1px solid var(--border);color:var(--text);}
+.cat-op .op-del{background:var(--inc-soft);color:var(--income);}
 .cat-new{display:flex;gap:8px;margin-top:10px;}
-.cat-new input{flex:1;min-width:0;height:44px;border:1px solid var(--line);border-radius:12px;padding:0 13px;font-size:14px;background:#FBFCFD;outline:none;}
-.cat-new input:focus{border-color:var(--brand);background:#fff;}
-.cat-new button{flex:none;height:44px;padding:0 16px;border-radius:12px;background:var(--brand);color:#fff;font-size:13.5px;font-weight:700;}
-.cat-new button:active{background:var(--brand-dark);}
-.chip.orphan{border-style:dashed;color:var(--ink-2);background:#F8FAFA;}
+.cat-new input{flex:1;min-width:0;}
+.cat-new button{flex:none;height:46px;padding:0 18px;border-radius:12px;background:var(--accent);color:#fff;font-size:13.5px;font-weight:600;}
 
-/* ============ 统计视图 ============ */
-.stat-cur-title{font-size:14.5px;font-weight:700;margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
-.stat-cur-title .tot{font-size:13px;color:#111827;font-weight:700;white-space:nowrap;}
-.rank-row{padding:11px 0;border-bottom:1px solid #F3F4F6;}
+/* ============ 统计 ============ */
+.stat-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 12px;flex-wrap:wrap;}
+.stat-head h2{font-size:18px;font-weight:600;}
+.stat-cur-seg{flex:none;}
+.stat-cur-seg button{flex:none;padding:0 14px;}
+.chart-title{font-size:15px;font-weight:600;margin-bottom:4px;}
+.chart-legend{display:flex;gap:16px;font-size:12.5px;color:var(--dim);margin-bottom:14px;}
+.chart-legend .dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
+.chart-legend .dot.inc{background:var(--income);}
+.chart-legend .dot.exp{background:var(--expense);}
+.bars{display:flex;align-items:flex-end;gap:8px;height:132px;padding:0 2px;}
+.bar-group{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;min-width:0;background:none;border:0;cursor:pointer;padding:0;font-family:inherit;}
+.bar-group:focus,.bar-group:active{outline:none;box-shadow:none;}
+.bar-group.selected .bar-month{color:var(--accent);font-weight:700;}
+.chart-info{margin-top:12px;padding-top:12px;border-top:1px solid var(--border);font-size:13.5px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;}
+.chart-info .ci-month{font-weight:600;}
+.chart-info .ci-inc{color:var(--income);font-weight:600;}
+.chart-info .ci-exp{color:var(--expense);font-weight:600;}
+.chart-info .ci-bal{color:var(--dim);font-weight:600;}
+.chart-legend .legend-hint{margin-left:auto;color:var(--ink-3);}
+.bar-pair{display:flex;align-items:flex-end;gap:2px;height:104px;}
+.bar{width:13px;border-radius:4px 4px 0 0;min-height:2px;}
+.bar.inc{background:var(--income);}
+.bar.exp{background:var(--expense);}
+.bar-month{font-size:11.5px;color:var(--dim);white-space:nowrap;}
+.stat-cur-title{font-size:15px;font-weight:600;margin-bottom:6px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
+.stat-cur-title .tot{font-size:13.5px;color:var(--text);font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.rank-row{padding:11px 0;border-bottom:1px solid var(--border);}
 .rank-row:last-child{border-bottom:0;padding-bottom:2px;}
 .rank-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
-.rank-name{font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:7px;min-width:0;}
+.rank-name{font-size:14.5px;font-weight:500;display:flex;align-items:center;gap:7px;min-width:0;}
 .rank-name span.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.rank-amt{font-size:14px;font-weight:700;white-space:nowrap;color:var(--exp);}
-.rank-meta{font-size:11.5px;color:var(--ink-2);margin-top:3px;}
+.rank-amt{font-size:14px;font-weight:600;white-space:nowrap;color:var(--text);}
+.rank-meta{font-size:11.5px;color:var(--dim);margin-top:3px;}
+.rank-bar{height:8px;border-radius:999px;background:var(--border);overflow:hidden;margin-top:7px;}
+.rank-bar > i{display:block;height:100%;border-radius:999px;background:var(--expense);}
+.rank-bar.income > i{background:var(--income);}
 
-/* ============ 账户视图（手势卡片，无金额/按钮） ============ */
-.acct-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;}
-.acct-name{font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-.acct-sub{font-size:12.5px;color:var(--ink-2);margin-top:3px;}
-.cashback-desc{display:inline-block;margin-top:7px;font-size:11.5px;color:#B45309;background:var(--amber-soft);padding:3px 9px;border-radius:999px;font-weight:600;}
-.add-acct{width:100%;height:52px;border:1.5px dashed #CBD5E1;border-radius:16px;color:var(--ink-2);font-size:14.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:12px;background:transparent;}
-.add-acct:active{background:#F8FAFA;}
-.data-row{display:flex;gap:10px;}
-.data-row button{flex:1;height:42px;border-radius:11px;background:#F8FAFA;border:1px solid var(--line);font-size:13.5px;font-weight:600;color:var(--ink);}
-.data-row button.danger{color:var(--danger);}
+/* ============ 账户 ============ */
+.acct-card{cursor:pointer;}
+.acct-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;}
+.acct-name{font-size:15.5px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;}
+.acct-sub{font-size:12px;color:var(--dim);margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.acct-net{flex:none;text-align:right;}
+.acct-net-label{font-size:11.5px;color:var(--dim);}
+.acct-net-amt{font-size:16px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap;margin-top:2px;}
+.acct-note{font-size:12px;color:var(--ink-3);margin:2px 2px 16px;}
+.add-acct{width:100%;height:52px;border:1.5px dashed var(--border);border-radius:16px;color:var(--dim);font-size:14.5px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:12px;background:transparent;}
+.data-row{display:flex;gap:8px;}
+.data-row button{flex:1;height:44px;border-radius:12px;background:var(--bg);border:1px solid var(--border);font-size:13.5px;font-weight:500;color:var(--text);padding:0 6px;}
+.data-row button.danger{color:var(--income);}
 
+/* 账户排序模式 */
+.acct-sort-row{display:flex;align-items:center;gap:12px;background:var(--surface);border-radius:var(--radius);padding:14px 16px;margin-bottom:10px;}
+.acct-sort-row .nm{flex:1;min-width:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.acct-sort-row .cur{font-size:12px;color:var(--dim);flex:none;}
+.sort-btns{display:flex;gap:6px;flex:none;}
+.sort-btns button{width:40px;height:36px;border-radius:10px;border:1px solid var(--border);background:var(--bg);font-size:15px;color:var(--text);}
+.sort-btns button:disabled{opacity:.3;}
+/* 同步选择面板 */
+.sync-choice-btn{width:100%;height:52px;border-radius:12px;background:var(--accent);color:#fff;font-size:15.5px;font-weight:600;margin-top:10px;}
+.sync-choice-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 2px 4px;}
+.sync-choice-row .t{font-size:15px;font-weight:600;}
+.sync-choice-row .d{font-size:12.5px;color:var(--dim);margin-top:2px;line-height:1.55;}
+.switch{position:relative;flex:none;width:52px;height:30px;border-radius:999px;background:var(--border);transition:background .2s;}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.25);}
+.switch.on{background:var(--expense);}
+.switch.on::after{left:25px;}
+/* 自定义分类两块 */
+.cat-block{margin-bottom:16px;}
+.cat-block-title{font-size:13.5px;font-weight:600;color:var(--dim);margin:0 2px 8px;}
+.cat-block-title.inc{color:var(--income);}
+.cat-block-title.exp{color:var(--expense);}
+.cat-empty{font-size:13px;color:var(--ink-3);}
 /* 左滑 / 右滑手势容器（账户卡与预算卡共用） */
-.swipe{position:relative;margin-bottom:12px;overflow:hidden;border-radius:var(--radius);box-shadow:0 1px 2px rgba(17,24,39,.05);}
-.swipe-inner{position:relative;z-index:2;background:var(--card);border-radius:var(--radius);padding:16px;transition:transform .22s ease;will-change:transform;}
+.swipe{position:relative;margin-bottom:12px;overflow:hidden;border-radius:var(--radius);}
+.swipe-inner{position:relative;z-index:2;background:var(--surface);border-radius:var(--radius);padding:16px 20px;transition:transform .22s ease;will-change:transform;}
 .swipe-actions{position:absolute;top:0;bottom:0;z-index:1;display:flex;visibility:hidden;}
 .swipe-actions.left{left:0;}
 .swipe-actions.right{right:0;}
 .swipe.open-left .swipe-actions.left,.swipe.open-right .swipe-actions.right,.swipe.dragging .swipe-actions{visibility:visible;}
-.swipe-actions button{width:82px;height:100%;color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;}
-.swipe-actions.left button{background:var(--brand);border-radius:var(--radius) 0 0 var(--radius);}
-.swipe-actions.right button{background:var(--danger);border-radius:0 var(--radius) var(--radius) 0;}
+.swipe-actions button{width:82px;height:100%;color:#fff;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;}
+.swipe-actions.left button{background:var(--expense);border-radius:var(--radius) 0 0 var(--radius);}
+.swipe-actions.right button{background:var(--accent);border-radius:0 var(--radius) var(--radius) 0;}
 .swipe.open-left .swipe-inner{transform:translateX(82px);}
 .swipe.open-right .swipe-inner{transform:translateX(-82px);}
 
 /* 长按操作菜单 */
-.menu-item{width:100%;height:50px;text-align:left;padding:0 16px;font-size:15px;font-weight:600;color:var(--ink);background:#fff;border-bottom:1px solid var(--line);}
-.menu-item.danger{color:var(--danger);}
-.menu-cancel{width:100%;height:46px;margin-top:14px;border-radius:12px;background:#F1F3F5;color:var(--ink-2);font-size:15px;font-weight:600;}
+.menu-item{width:100%;height:52px;text-align:left;padding:0 16px;font-size:15px;font-weight:500;color:var(--text);background:var(--surface);border-bottom:1px solid var(--border);}
+.menu-item.danger{color:var(--accent);}
+.menu-cancel{width:100%;height:48px;margin-top:14px;border-radius:12px;background:var(--bg);border:1px solid var(--border);color:var(--dim);font-size:15px;font-weight:500;}
 
 /* ============ 底部导航与 FAB ============ */
-.tabbar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;z-index:30;display:flex;background:rgba(255,255,255,.95);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);}
-.tab{flex:1;height:var(--nav-h);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--ink-3);font-size:11px;font-weight:500;}
-.tab.active{color:var(--brand);}
-.tab svg{width:23px;height:23px;}
-.fab{position:fixed;z-index:35;bottom:calc(76px + env(safe-area-inset-bottom));left:calc(50% + 164px);width:56px;height:56px;border-radius:50%;background:var(--brand);color:#fff;display:none;align-items:center;justify-content:center;box-shadow:0 10px 22px rgba(15,118,110,.38);}
-.fab:active{background:var(--brand-dark);}
+.tabbar{position:fixed;bottom:0;left:0;right:0;z-index:30;background:var(--surface);border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom);}
+.tabbar-inner{max-width:672px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);}
+.tab{height:var(--nav-h);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--dim);font-size:12px;font-weight:400;}
+.tab.active{color:var(--accent);font-weight:600;}
+.tab svg{width:22px;height:22px;}
+.fab{position:fixed;z-index:35;bottom:calc(96px + env(safe-area-inset-bottom));right:max(16px,calc(50% - 336px + 16px));width:56px;height:56px;display:flex;align-items:center;justify-content:center;background:var(--accent);color:#fff;border-radius:50%;box-shadow:0 10px 24px rgba(228,87,46,.35);}
 .fab svg{width:26px;height:26px;}
-body[data-route="records"] .fab{display:flex;}
-@media (max-width:480px){.fab{left:auto;right:20px;}}
+.fab:active{opacity:.88;}
+.fab svg{width:18px;height:18px;}
 
-/* ============ 底部弹层 Sheet ============ */
+/* ============ 底部抽屉 Sheet ============ */
 #sheet{position:fixed;inset:0;z-index:50;visibility:hidden;}
 #sheet.open{visibility:visible;}
-.sheet-mask{position:absolute;inset:0;background:rgba(17,24,39,.45);opacity:0;transition:opacity .22s;}
+.sheet-mask{position:absolute;inset:0;background:rgba(0,0,0,.4);opacity:0;transition:opacity .22s;}
 #sheet.open .sheet-mask{opacity:1;}
-.sheet{position:absolute;left:50%;bottom:0;transform:translate(-50%,100%);width:100%;max-width:480px;max-height:92dvh;overflow-y:auto;background:#fff;border-radius:20px 20px 0 0;transition:transform .28s cubic-bezier(.32,.72,.24,1);padding:10px 18px calc(22px + env(safe-area-inset-bottom));}
+.sheet{position:absolute;left:50%;bottom:0;transform:translate(-50%,100%);width:100%;max-width:640px;max-height:92dvh;overflow-y:auto;background:var(--surface);border-radius:24px 24px 0 0;transition:transform .28s cubic-bezier(.32,.72,.24,1),opacity .22s;padding:20px 20px calc(22px + env(safe-area-inset-bottom));}
 #sheet.open .sheet{transform:translate(-50%,0);}
-.sheet-head{display:flex;align-items:center;justify-content:space-between;padding:6px 0 4px;}
-.sheet-head h3{font-size:17px;font-weight:700;}
-.sheet-head .close{width:32px;height:32px;border-radius:50%;background:#F1F3F5;display:flex;align-items:center;justify-content:center;color:var(--ink-2);}
-.sheet-head .close svg{width:17px;height:17px;}
-.amount-row{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;padding:4px 14px;background:#FBFCFD;}
-.amount-row .cur{font-size:20px;font-weight:800;color:var(--ink);}
-.amount-row input{flex:1;min-width:0;height:52px;border:0;background:transparent;font-size:26px;font-weight:800;outline:none;color:var(--ink);}
-.amount-row.exp .cur,.amount-row.exp input{color:var(--exp);}
-.amount-row.inc .cur,.amount-row.inc input{color:var(--inc);}
+@media (min-width:640px){
+  .sheet{bottom:auto;top:50%;max-width:512px;border-radius:24px;transform:translate(-50%,calc(-50% + 24px));opacity:0;padding-bottom:22px;}
+  #sheet.open .sheet{transform:translate(-50%,-50%);opacity:1;}
+}
+.sheet-handle{display:none;}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;padding:0 0 6px;}
+.sheet-head h3{font-size:17px;font-weight:600;}
+.sheet-head .close{width:32px;height:32px;border-radius:50%;background:var(--bg);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:16px;}
+.sheet-head .close svg{width:16px;height:16px;}
+.amount-row{display:flex;align-items:center;gap:8px;padding:10px 2px 2px;}
+.amount-row .cur{font-size:24px;font-weight:500;color:var(--dim);}
+.amount-row input{flex:1;min-width:0;border:0;background:transparent;font-size:36px;font-weight:600;outline:none;color:var(--text);font-variant-numeric:tabular-nums;padding:0;}
+.amount-row input::placeholder{color:var(--ink-3);}
+.cat-custom-row{display:flex;gap:8px;margin-top:10px;}
+.cat-custom-row input{flex:1;min-width:0;}
+.cat-custom-row button{flex:none;height:46px;padding:0 16px;border-radius:12px;background:var(--bg);border:1px solid var(--border);font-size:13.5px;font-weight:500;}
 body.sheet-open{overflow:hidden;}
 
 /* ============ Toast ============ */
-#toast{position:fixed;left:50%;bottom:112px;transform:translate(-50%,12px);background:rgba(17,24,39,.92);color:#fff;font-size:13.5px;padding:10px 18px;border-radius:999px;z-index:80;opacity:0;pointer-events:none;transition:.25s;max-width:82%;text-align:center;}
+#toast{position:fixed;left:50%;bottom:calc(168px + env(safe-area-inset-bottom));transform:translate(-50%,12px);background:rgba(29,26,22,.92);color:#fff;font-size:13.5px;padding:10px 18px;border-radius:999px;z-index:80;opacity:0;pointer-events:none;transition:.25s;max-width:82%;text-align:center;}
 #toast.show{opacity:1;transform:translate(-50%,0);}
 </style>
 </head>
 <body data-route="records">
 <div class="app">
-  <!-- ===== 顶部栏（标题可点击自定义；无 logo、无副标题） ===== -->
+  <!-- ===== 顶部：月份切换 / 页标题 + 同步 pill ===== -->
   <header class="app-header">
-    <h1 id="app-title" data-action="rename-title" role="button" tabindex="0" title="点击修改应用名称" aria-label="修改应用名称">Piggy Bank</h1>
-    <button class="sync-pill" data-action="open-sync" id="sync-pill" aria-label="Google Sheet 同步">
-      <span class="sync-dot" id="sync-dot"></span>
-      <span id="sync-label">同步</span>
-    </button>
+    <div class="top-row">
+      <div class="month-switcher">
+        <button data-action="month-prev" aria-label="上个月"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <span class="month-title" id="header-month-label"></span>
+        <button data-action="month-next" aria-label="下个月"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+      <button class="sync-pill" data-action="open-sync" id="sync-pill" aria-label="Google Sheet 同步">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        <span class="sync-dot" id="sync-dot"></span>
+        <span id="sync-label">同步</span>
+      </button>
+    </div>
+    <div class="sync-status-line" id="sync-status-line"></div>
+    <div id="conflict-banner"></div>
   </header>
 
   <main>
-    <!-- ===== 视图：流水明细 ===== -->
+    <!-- ===== 视图：流水 ===== -->
     <section class="view active" id="view-records">
-      <div class="month-bar">
-        <button data-action="month-prev" aria-label="上个月"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
-        <span class="m-label" id="records-month-label"></span>
-        <button data-action="month-next" aria-label="下个月"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="card summary-card" id="records-summary"></div>
+      <div class="filter-row">
+        <label class="search-pill">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="record-search" type="search" placeholder="搜索分类、备注、账户" autocomplete="off">
+        </label>
+        <div class="seg type-filter" id="record-type-filter">
+          <button data-action="record-filter" data-filter="all" class="active">全部</button>
+          <button data-action="record-filter" data-filter="income">收入</button>
+          <button data-action="record-filter" data-filter="expense">支出</button>
+        </div>
       </div>
-      <div class="card" id="records-summary"></div>
       <div id="records-list"></div>
     </section>
 
-    <!-- ===== 视图：预算比较 ===== -->
-    <section class="view" id="view-budget">
-      <div class="month-bar">
-        <button data-action="month-prev" aria-label="上个月"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
-        <span class="m-label" id="budget-month-label"></span>
-        <button data-action="month-next" aria-label="下个月"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
-      </div>
-      <div id="budget-list"></div>
-      <div class="gesture-hint">右滑或长按预算卡调整预算（可设总预算与分类预算）</div>
-      <button class="add-acct cat-manage-btn" data-action="open-categories">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
-        分类管理
-      </button>
-    </section>
-
-    <!-- ===== 视图：按账户统计 ===== -->
+    <!-- ===== 视图：统计 ===== -->
     <section class="view" id="view-stats">
-      <div class="card">
-        <div class="seg" id="stat-period-seg">
-          <button data-action="stat-period" data-period="month" class="active">月度</button>
-          <button data-action="stat-period" data-period="year">年度</button>
+      <div class="stat-head">
+        <h2>统计</h2>
+        <div class="seg stat-cur-seg" id="stat-currency-seg">
+          <button data-action="stat-currency" data-currency="HKD">HKD</button>
+          <button data-action="stat-currency" data-currency="CNY">CNY</button>
+          <button data-action="stat-currency" data-currency="USD">USD</button>
         </div>
       </div>
-      <div class="card">
-        <div class="seg" id="stat-kind-seg">
-          <button data-action="stat-kind" data-kind="expense" class="active">支出</button>
-          <button data-action="stat-kind" data-kind="income">收入</button>
-        </div>
-      </div>
-      <div class="card">
-        <div class="seg" id="stat-group-seg">
-          <button data-action="stat-group" data-group="account" class="active">账户</button>
-          <button data-action="stat-group" data-group="category">类别</button>
-        </div>
-      </div>
-      <div class="month-bar">
-        <button data-action="stat-prev" aria-label="上一周期"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
-        <span class="m-label" id="stat-period-label"></span>
-        <button data-action="stat-next" aria-label="下一周期"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
-      </div>
+      <div id="stats-chart"></div>
       <div id="stats-list"></div>
     </section>
 
-    <!-- ===== 视图：设置（账户 / 预算 / 分类 / 同步与备份） ===== -->
-    <section class="view" id="view-accounts">
-      <button class="add-acct" data-action="new-account">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-        新增账户
-      </button>
-      <div id="accounts-list"></div>
-      <div class="gesture-hint">左滑删除 · 右滑或长按编辑账户</div>
-      <div class="card">
-        <div class="card-title">预算设置 <span class="hint">按币种独立设置</span></div>
-        <div class="data-row">
-          <button data-action="open-budget" data-currency="CNY">¥ 人民币</button>
-          <button data-action="open-budget" data-currency="HKD">HK$ 港币</button>
-          <button data-action="open-budget" data-currency="USD">US$ 美元</button>
-        </div>
-        <div class="data-row" style="margin-top:8px;">
-          <button data-action="open-categories">分类管理</button>
-        </div>
+    <!-- ===== 视图：预算 ===== -->
+    <section class="view" id="view-budget">
+      <div class="tab-head">
+        <h2 id="budget-month-label"></h2>
+        <button class="pill-btn" data-action="add-budget">+ 添加预算</button>
       </div>
+      <div id="budget-list"></div>
+      <div class="gesture-hint">点预算卡或右滑 / 长按调整预算（可设总预算与分类预算）</div>
+      <div class="cat-section">
+        <div class="cat-section-head">
+          <div class="cat-section-title">自定义分类</div>
+          <button type="button" class="cat-chip add" data-action="open-categories">+ 添加 / 管理分类</button>
+        </div>
+        <div id="custom-cat-blocks"></div>
+      </div>
+    </section>
+    <!-- ===== 视图：账户 ===== -->
+    <section class="view" id="view-accounts">
+      <div class="tab-head">
+        <h2>账户</h2>
+        <span style="display:flex;gap:8px;">
+          <button class="pill-btn" data-action="toggle-acct-sort" id="acct-sort-btn">排序</button>
+          <button class="pill-btn" data-action="new-account">+ 添加账户</button>
+        </span>
+      </div>
+      <div id="accounts-list"></div>
+      <p class="acct-note">左滑删除 · 右滑或长按编辑账户。</p>
       <div class="card">
         <div class="card-title">数据与备份 <span class="hint">保存在本机浏览器</span></div>
         <div class="data-row">
@@ -372,31 +466,34 @@ body.sheet-open{overflow:hidden;}
         <input type="file" id="import-file" accept="application/json,.json" class="hidden">
       </div>
     </section>
+
   </main>
 
-  <!-- ===== 悬浮记账按钮 ===== -->
+  <!-- ===== 悬浮记账按钮（所有页可见） ===== -->
   <button class="fab" data-action="new-record" aria-label="记一笔">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
   </button>
 
-  <!-- ===== 底部导航 ===== -->
+  <!-- ===== 底部导航：流水 / 统计 / 预算 / 账户 ===== -->
   <nav class="tabbar">
-    <button class="tab active" data-action="nav" data-route="records">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-      流水
-    </button>
-    <button class="tab" data-action="nav" data-route="budget">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>
-      预算
-    </button>
-    <button class="tab" data-action="nav" data-route="stats">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l5 3"/></svg>
-      统计
-    </button>
-    <button class="tab" data-action="nav" data-route="accounts">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      设置
-    </button>
+    <div class="tabbar-inner">
+      <button class="tab active" data-action="nav" data-route="records">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        流水
+      </button>
+      <button class="tab" data-action="nav" data-route="stats">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>
+        统计
+      </button>
+      <button class="tab" data-action="nav" data-route="budget">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4v8l5 3"/></svg>
+        预算
+      </button>
+      <button class="tab" data-action="nav" data-route="accounts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg>
+        账户
+      </button>
+    </div>
   </nav>
 
   <!-- ===== 弹层容器 ===== -->
@@ -422,11 +519,16 @@ var CURRENCIES = {
   HKD: { symbol: "HK$", label: "港币" },
   USD: { symbol: "US$", label: "美元" }
 };
-var CUR_ORDER = ["CNY", "HKD", "USD"];
-var EXP_CATS = ["餐饮", "交通", "购物", "住宿", "其他"];
-var INC_CATS = ["工资", "其他"];
-/* 自定义类别：state.categories = { expense: [名字...], income: [名字...] }，只存用户自定义名；
-   内置类别由上面常量兜底，不迁移、不删除。合并后的完整列表用 allCats(kind) 取。 */
+var CUR_ORDER = ["HKD", "CNY", "USD"]; /* 与空间一致的币种展示顺序 */
+/* 与记账空间一致：无内置默认分类，仅「其他」兜底（收入/支出各一个），其余完全用户自定义。
+   state.categories 只存用户自定义名；旧版默认名（餐饮/交通/工资等）从未写入 state.categories，
+   因此删除默认不会把它们当自定义分类推送云端；历史流水中的分类名照常显示，
+   云端已有的同名分类（如空间里添加的）拉取后会作为自定义分类正常显示。 */
+var EXP_CATS = ["其他"];
+var INC_CATS = ["其他"];
+function sortCatNames(names) {
+  return names.slice().sort(function (a, b) { return String(a).localeCompare(String(b), "zh"); });
+}
 function normalizeCategories(c) {
   var out = { expense: [], income: [] };
   ["expense", "income"].forEach(function (k) {
@@ -470,14 +572,19 @@ function normalizeAccounts(arr) {
     var id = typeof a.id === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(a.id) ? a.id : uid();
     if (!name || seen[id]) return;
     seen[id] = true;
-    out.push({
+    var acct = {
       id: id, name: name.slice(0, 80),
       type: typeof a.type === "string" ? a.type.slice(0, 30) : "cash",
       currency: CURRENCIES[a.currency] ? a.currency : "CNY",
       cashbackDesc: String(a.cashbackDesc == null ? "" : a.cashbackDesc).slice(0, 160),
       createdAt: Number(a.createdAt) > 0 ? Number(a.createdAt) : Date.now(),
       updatedAt: Number(a.updatedAt) > 0 ? Number(a.updatedAt) : (Number(a.createdAt) > 0 ? Number(a.createdAt) : Date.now())
-    });
+    };
+    /* Sheet 无对应列的扩展字段（其他端写入）：本地保留，不因往返同步被清掉 */
+    if (typeof a.openingBalance === "number" && isFinite(a.openingBalance)) acct.openingBalance = a.openingBalance;
+    if (typeof a.archived === "boolean") acct.archived = a.archived;
+    if (typeof a.sortOrder === "number" && isFinite(a.sortOrder)) acct.sortOrder = a.sortOrder;
+    out.push(acct);
   });
   return out;
 }
@@ -531,6 +638,7 @@ function normalizeRecords(arr) {
       note: String(r.note == null ? "" : r.note),
       date: date,
       accountId: typeof r.accountId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(r.accountId) ? r.accountId : null,
+      accountName: String(r.accountName == null ? "" : r.accountName).slice(0, 80),
       createdAt: Number(r.createdAt) || Date.now(),
       updatedAt: Number(r.updatedAt) || Number(r.createdAt) || Date.now()
     });
@@ -542,9 +650,9 @@ function customCats(kind) {
 }
 function builtinCats(kind) { return kind === "income" ? INC_CATS : EXP_CATS; }
 function allCats(kind) {
-  var out = builtinCats(kind).slice();
-  customCats(kind).forEach(function (n) { if (out.indexOf(n) < 0) out.push(n); });
-  return out;
+  /* 自定义分类按拼音序，「其他」兜底固定最后（与空间一致） */
+  var customs = sortCatNames(customCats(kind).filter(function (n) { return n !== "其他"; }));
+  return customs.concat(["其他"]);
 }
 function isBuiltinCat(kind, name) { return builtinCats(kind).indexOf(name) >= 0; }
 /* 账户类型 UI 已移除：不再维护 ACCT_TYPES 标签映射；旧数据账户对象的 type 字段（cash/debit/invest/credit）仅保留作兼容，UI 不展示、不迁移 */
@@ -555,15 +663,18 @@ var state = loadState();
 var ui = {
   route: "records",
   month: { y: new Date().getFullYear(), m: new Date().getMonth() + 1 },
-  statPeriod: "month",
-  statKind: "expense",
-  statGroup: "account",
   statCursor: { y: new Date().getFullYear(), m: new Date().getMonth() + 1 },
   sheet: null,
+  recordSearch: "",
+  recordTypeFilter: "all",
+  statCurrency: null,
+  conflictDismissedAt: 0,
   recordDraft: null,
   budgetDraft: null,
   accountDraft: null,
-  acctMenuId: null
+  acctMenuId: null,
+  statChartMonth: null,
+  acctSortMode: false
 };
 
 /* ---------- 工具函数 ---------- */
@@ -597,12 +708,21 @@ var WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"
 function fmtDayHead(dateStr) {
   var p = dateStr.split("-");
   var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
-  return Number(p[1]) + "月" + Number(p[2]) + "日 " + WEEK[d.getDay()];
+  return Number(p[1]) + "月" + Number(p[2]) + "日 · " + WEEK[d.getDay()];
 }
 function getAccount(id) {
   if (!id) return null;
   for (var i = 0; i < state.accounts.length; i++) if (state.accounts[i].id === id) return state.accounts[i];
   return null;
+}
+/* 账户手动排序：sortOrder 本地持久化（Sheet 无此列，不进同步哈希/待同步队列） */
+function sortedAccounts() {
+  return state.accounts.map(function (a, i) { return { a: a, i: i }; })
+    .sort(function (x, y) {
+      var ox = typeof x.a.sortOrder === "number" ? x.a.sortOrder : 100000 + x.i;
+      var oy = typeof y.a.sortOrder === "number" ? y.a.sortOrder : 100000 + y.i;
+      return ox !== oy ? ox - oy : x.i - y.i;
+    }).map(function (x) { return x.a; });
 }
 /* 账户类型徽章渲染已移除：账户卡与统计行均只显示账户名，不再生成类型 pill / 返现标签 */
 function toast(msg) {
@@ -633,7 +753,7 @@ function loadState() {
 function saveState() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
-    if (!_suppressAutoSync) scheduleAutoSync();
+    if (!_suppressAutoSync) { refreshSyncQueue(); scheduleAutoSync(); }
     return true;
   }
   catch (e) { toast("保存失败：浏览器存储不可用"); return false; }
@@ -692,7 +812,15 @@ function route() {
   $all(".view").forEach(function (v) { v.classList.toggle("active", v.id === "view-" + r); });
   $all(".tab").forEach(function (t) { t.classList.toggle("active", t.dataset.route === r); });
   document.body.dataset.route = r;
+  renderHeaderMonth();
   window.scrollTo(0, 0);
+}
+
+/* 顶部月份框全页统一在左上、同步标识在右上：统计页控制统计游标月，其余页控制 ui.month */
+function headerMonth() { return ui.route === "stats" ? ui.statCursor : ui.month; }
+function renderHeaderMonth() {
+  var cur = headerMonth(), el = $("#header-month-label");
+  if (el) el.textContent = cur.y + "年" + cur.m + "月";
 }
 
 /* ---------- 渲染：流水明细 ---------- */
@@ -710,38 +838,69 @@ function monthSummary(y, m) {
 }
 function renderRecords() {
   var y = ui.month.y, m = ui.month.m, mk = monthKey(y, m);
-  $("#records-month-label").textContent = y + "年" + m + "月";
+  renderHeaderMonth();
+  var budgetLabel = $("#budget-month-label");
+  if (budgetLabel) budgetLabel.textContent = y + "年" + m + "月预算";
   var sum = monthSummary(y, m);
-  $("#records-summary").innerHTML = '<div class="sum-grid">' + CUR_ORDER.map(function (c) {
-    var s = sum[c];
-    return '<div class="sum-cell"><div class="c-name">' + CURRENCIES[c].label + '</div>' +
-      '<div class="c-exp">− ' + fmtMoney(s.exp, c) + '</div>' +
-      '<div class="c-inc">+ ' + fmtMoney(s.inc, c) + '</div></div>';
-  }).join("") + "</div>";
+  /* 汇总卡（记账空间形式）：只展示本月有流水的币种，顺序 HKD → CNY → USD */
+  var present = ["HKD", "CNY", "USD"].filter(function (c) { return sum[c].inc > 0 || sum[c].exp > 0; });
+  if (!present.length) {
+    $("#records-summary").innerHTML =
+      '<div class="sum-seg"><div class="sum-label">本月结余</div>' +
+      '<div class="sum-balance">—</div>' +
+      '<div class="sum-empty">本月暂无收入与支出</div></div>';
+  } else {
+    $("#records-summary").innerHTML = present.map(function (c) {
+      var s = sum[c], bal = round2(s.inc - s.exp);
+      return '<div class="sum-seg"><div class="sum-label">本月结余 · ' + c + '</div>' +
+        '<div class="sum-balance">' + (bal < 0 ? "-" : "") + fmtMoney(Math.abs(bal), c) + '</div>' +
+        '<div class="sum-flow"><span class="flow-inc">收入 ' + fmtMoney(s.inc, c) + '</span>' +
+        '<span class="flow-div"></span><span class="flow-exp">支出 ' + fmtMoney(s.exp, c) + '</span></div></div>';
+    }).join("");
+  }
 
-  var list = state.records.filter(function (r) { return r.date.indexOf(mk) === 0; })
-    .sort(function (a, b) { return b.date.localeCompare(a.date) || b.createdAt - a.createdAt; });
+  var q = (ui.recordSearch || "").trim().toLowerCase();
+  var typeFilter = ui.recordTypeFilter || "all";
+  $all("#record-type-filter button").forEach(function (b) {
+    b.classList.toggle("active", b.dataset.filter === typeFilter);
+  });
+  var monthList = state.records.filter(function (r) { return r.date.indexOf(mk) === 0; });
+  var list = monthList.filter(function (r) {
+    if (typeFilter !== "all" && r.type !== typeFilter) return false;
+    if (!q) return true;
+    var acct = getAccount(r.accountId);
+    var hay = [r.category, r.note, acct ? acct.name : (r.accountName || "")].join(" ").toLowerCase();
+    return hay.indexOf(q) >= 0;
+  }).sort(function (a, b) { return b.date.localeCompare(a.date) || b.createdAt - a.createdAt; });
   if (!list.length) {
     $("#records-list").innerHTML = '<div class="card empty">' + iconSVG("list") +
-      "<p>本月还没有记录<br>点右下角 <b>＋</b> 记一笔，支持人民币 / 港币 / 美元</p></div>";
+      (monthList.length
+        ? "<p>没有符合条件的记录<br>换个关键词或筛选试试</p>"
+        : "<p>本月还没有记录<br>点右下角 <b>记一笔</b>，支持人民币 / 港币 / 美元</p>") + "</div>";
     return;
   }
   var groups = {};
   list.forEach(function (r) { (groups[r.date] = groups[r.date] || []).push(r); });
   var html = "";
   Object.keys(groups).sort().reverse().forEach(function (date) {
-    html += '<div class="day-head"><span>' + fmtDayHead(date) + "</span></div>";
+    html += '<div class="day-head">' + fmtDayHead(date) + '</div><div class="card day-card">';
     groups[date].forEach(function (r) {
       var acct = getAccount(r.accountId);
-      var sub = esc(r.note || r.category);
-      if (acct) sub += " · " + esc(acct.name);
-      else if (r.accountId) sub += " · 已删除账户";
+      var acctName = acct ? acct.name : (r.accountId ? "已删除账户" : (r.accountName || ""));
+      var title = r.note || r.category;
+      var sub = esc(r.category) + (acctName ? " · " + esc(acctName) : "");
+      var pending = (typeof syncCfg !== "undefined" && syncCfg && syncCfg.dirty.records[r.id]);
+      var pendingTag = pending
+        ? '<span class="pending-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>待同步</span>' : "";
+      var kindCls = r.type === "expense" ? "exp" : "inc";
       html += '<div class="txn" data-action="open-record" data-id="' + esc(r.id) + '">' +
-        '<div class="txn-main"><div class="txn-cat">' + esc(r.category) + "</div>" +
-        '<div class="txn-sub">' + sub + "</div></div>" +
-        '<div class="txn-amt ' + (r.type === "expense" ? "exp" : "inc") + '">' +
+        '<div class="txn-avatar ' + kindCls + '">' + esc(String(r.category || "其").charAt(0)) + "</div>" +
+        '<div class="txn-main"><div class="txn-cat">' + esc(title) + "</div>" +
+        '<div class="txn-sub"><span>' + sub + "</span>" + pendingTag + "</div></div>" +
+        '<div class="txn-amt ' + kindCls + '">' +
         (r.type === "expense" ? "-" : "+") + fmtMoney(r.amount, r.currency) + "</div></div>";
     });
+    html += "</div>";
   });
   $("#records-list").innerHTML = html;
 }
@@ -758,8 +917,10 @@ function getCatBudgets(mk, c) {
 }
 function orderedCatKeys(cats) {
   var keys = Object.keys(cats), out = [];
-  allCats("expense").forEach(function (n) { if (keys.indexOf(n) >= 0 && Number(cats[n]) > 0) out.push(n); });
-  keys.forEach(function (n) { if (out.indexOf(n) < 0 && Number(cats[n]) > 0) out.push(n); });
+  allCats("expense").forEach(function (n) { if (n !== "其他" && keys.indexOf(n) >= 0 && Number(cats[n]) > 0) out.push(n); });
+  sortCatNames(keys.filter(function (n) { return n !== "其他" && out.indexOf(n) < 0 && Number(cats[n]) > 0; }))
+    .forEach(function (n) { out.push(n); });
+  if (keys.indexOf("其他") >= 0 && Number(cats["其他"]) > 0) out.push("其他");
   return out;
 }
 
@@ -816,7 +977,8 @@ function catSumOf(cats) {
 /* ---------- 渲染：预算比较（分数 + 类别预算 + 克制配色） ---------- */
 function renderBudget() {
   var y = ui.month.y, m = ui.month.m, mk = monthKey(y, m);
-  $("#budget-month-label").textContent = y + "年" + m + "月";
+  $("#budget-month-label").textContent = y + "年" + m + "月预算";
+  renderHeaderMonth();
   var spent = {}, catSpent = {};
   state.records.forEach(function (r) {
     if (r.type !== "expense" || r.date.indexOf(mk) !== 0) return;
@@ -833,14 +995,14 @@ function renderBudget() {
     var pct = total > 0 ? used / total * 100 : null;
     var barCls = pct == null ? "" : (pct >= 100 ? "over" : (pct >= 80 ? "warn" : ""));
 
-    var frac = '<div class="budget-frac"><span class="bf-used">' + fmtMoney(used, c) + "</span>" +
+    var frac = '<div class="budget-frac"><span class="bf-used' + (pct != null && pct >= 100 ? " over" : "") + '">' + fmtMoney(used, c) + "</span>" +
       '<span class="bf-sep">/</span><span class="bf-total">' + (total > 0 ? fmtMoney(total, c) : "未设置预算") + "</span></div>";
     var remainHtml;
     if (total > 0) {
-      if (pct >= 100) remainHtml = '<div class="bf-remain over">超支 ' + fmtMoney(used - total, c) + "</div>";
-      else remainHtml = '<div class="bf-remain">剩余 ' + fmtMoney(round2(total - used), c) + "</div>";
+      if (pct >= 100) remainHtml = '<div class="bf-remain over">已超支 ' + fmtMoney(round2(used - total), c) + "</div>";
+      else remainHtml = '<div class="bf-remain">还剩 ' + fmtMoney(round2(total - used), c) + "</div>";
     } else {
-      remainHtml = '<div class="bf-remain muted">右滑或长按本卡设置预算</div>';
+      remainHtml = '<div class="bf-remain muted">点本卡设置预算</div>';
     }
     var scoreRow = '<div class="budget-score-row">' + frac + remainHtml + "</div>";
     var barHtml = total > 0 ? '<div class="pbar"><i class="' + barCls + '" style="width:' + Math.min(100, pct) + '%"></i></div>' : "";
@@ -863,8 +1025,8 @@ function renderBudget() {
         var ccls = cp >= 100 ? "over" : (cp >= 80 ? "warn" : "");
         var fracCls = cp >= 100 ? "cb-frac over" : "cb-frac";
         var sub = cp >= 100
-          ? '<div class="cb-remain over">超支 ' + fmtMoney(cu - cb, c) + "</div>"
-          : '<div class="cb-remain">剩余 ' + fmtMoney(round2(cb - cu), c) + "</div>";
+          ? '<div class="cb-remain over">已超支 ' + fmtMoney(round2(cu - cb), c) + "</div>"
+          : '<div class="cb-remain">还剩 ' + fmtMoney(round2(cb - cu), c) + "</div>";
         return '<div class="cb-row"><div class="cb-top"><span class="cb-name">' + esc(name) + '</span>' +
           '<span class="' + fracCls + '"><span class="cb-used">' + fmtMoney(cu, c) + "</span> / " + fmtMoney(cb, c) + "</span></div>" +
           '<div class="cb-bar"><i class="' + ccls + '" style="width:' + Math.min(100, cp) + '%"></i></div>' + sub + "</div>";
@@ -873,26 +1035,30 @@ function renderBudget() {
 
     html += '<div class="swipe" data-budget-currency="' + c + '">' +
       '<div class="swipe-actions left"><button type="button" class="act-edit" data-action="open-budget" data-currency="' + c + '">调整</button></div>' +
-      '<div class="swipe-inner budget-card">' +
-      '<div class="budget-head"><span class="budget-cur">' + CURRENCIES[c].symbol + " " + CURRENCIES[c].label + "</span>" + srcPill + "</div>" +
+      '<div class="swipe-inner budget-card" data-action="open-budget" data-currency="' + c + '">' +
+      '<div class="budget-head"><span class="budget-cur">' + CURRENCIES[c].label + " · " + c + srcPill + "</span></div>" +
       scoreRow + warnHtml + barHtml + catHtml +
       "</div></div>";
   });
   $("#budget-list").innerHTML = html;
+  var blocksEl = $("#custom-cat-blocks");
+  if (blocksEl) {
+    function catBlock(kind, title, cls) {
+      var names = sortCatNames(customCats(kind).filter(function (n) { return n !== "其他"; }));
+      var chips = names.length
+        ? names.map(function (n) { return '<span class="cat-chip">' + esc(n) + "</span>"; }).join("")
+        : '<span class="cat-empty">暂无，点右上添加</span>';
+      return '<div class="cat-block"><div class="cat-block-title ' + cls + '">' + title + '</div>' +
+        '<div class="cat-chips">' + chips + "</div></div>";
+    }
+    blocksEl.innerHTML = catBlock("income", "收入分类", "inc") + catBlock("expense", "支出分类", "exp");
+  }
 }
 
-/* ---------- 渲染：按账户 / 类别统计（月度 / 年度） ---------- */
-function accountStats(period, cursor, kind, group) {
-  kind = kind || "expense";
-  group = group || "account";
-  var start, end;
-  if (period === "month") {
-    start = cursor.y + "-" + pad2(cursor.m) + "-01";
-    end = cursor.y + "-" + pad2(cursor.m) + "-31";
-  } else {
-    start = cursor.y + "-01-01";
-    end = cursor.y + "-12-31";
-  }
+/* ---------- 渲染：统计（与记账空间一致：近 6 个月柱状图 + 收入/支出分类卡） ---------- */
+function categoryStats(cursor, kind) {
+  var start = cursor.y + "-" + pad2(cursor.m) + "-01";
+  var end = cursor.y + "-" + pad2(cursor.m) + "-31";
   var byCur = {};
   state.records.forEach(function (r) {
     if (r.type !== kind) return;
@@ -900,96 +1066,154 @@ function accountStats(period, cursor, kind, group) {
     if (!byCur[r.currency]) byCur[r.currency] = { total: 0, rows: {} };
     var g = byCur[r.currency];
     g.total = round2(g.total + r.amount);
-    if (group === "category") {
-      var catKey = r.category || "__none__";
-      if (!g.rows[catKey]) g.rows[catKey] = { category: r.category || null, amount: 0, count: 0 };
-      g.rows[catKey].amount = round2(g.rows[catKey].amount + r.amount);
-      g.rows[catKey].count++;
-    } else {
-      var key = r.accountId || "__none__";
-      if (!g.rows[key]) g.rows[key] = { accountId: typeof r.accountId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(r.accountId) ? r.accountId : null, amount: 0, count: 0 };
-      g.rows[key].amount = round2(g.rows[key].amount + r.amount);
-      g.rows[key].count++;
-    }
+    var catKey = r.category || "__none__";
+    if (!g.rows[catKey]) g.rows[catKey] = { category: r.category || null, amount: 0, count: 0 };
+    g.rows[catKey].amount = round2(g.rows[catKey].amount + r.amount);
+    g.rows[catKey].count++;
   });
   return byCur;
 }
-function renderStats() {
-  var period = ui.statPeriod, kind = ui.statKind || "expense", group = ui.statGroup || "account", cur = ui.statCursor;
-  $all("#stat-period-seg button").forEach(function (b) { b.classList.toggle("active", b.dataset.period === period); });
-  $all("#stat-kind-seg button").forEach(function (b) { b.classList.toggle("active", b.dataset.kind === kind); });
-  $all("#stat-group-seg button").forEach(function (b) { b.classList.toggle("active", b.dataset.group === group); });
-  $("#stat-period-label").textContent = period === "month" ? (cur.y + "年" + cur.m + "月") : (cur.y + "年");
-  var byCur = accountStats(period, cur, kind, group);
-  var html = "";
-  CUR_ORDER.forEach(function (c) {
-    var g = byCur[c];
-    if (!g) return;
-    var rows = Object.keys(g.rows).map(function (k) { return g.rows[k]; });
-    if (group === "category") {
-      rows.sort(function (a, b) {
-        return b.amount - a.amount;
-      });
-    } else {
-      var acctIndex = function (id) {
-        if (!id) return Number.MAX_SAFE_INTEGER;
-        for (var ai = 0; ai < state.accounts.length; ai++) if (state.accounts[ai].id === id) return ai;
-        return Number.MAX_SAFE_INTEGER;
-      };
-      rows.sort(function (a, b) {
-        var ia = acctIndex(a.accountId), ib = acctIndex(b.accountId);
-        if (ia !== ib) return ia - ib;
-        return b.amount - a.amount;
-      });
-    }
-    html += '<div class="card"><div class="stat-cur-title"><span>' + CURRENCIES[c].symbol + " " + CURRENCIES[c].label +
-      '</span><span class="tot">合计 ' + fmtMoney(g.total, c) + "</span></div>";
-    rows.forEach(function (row) {
-      var name;
-      if (group === "category") {
-        name = row.category || "未分类";
-      } else {
-        var acct = getAccount(row.accountId);
-        name = acct ? acct.name : "未关联账户";
-      }
-      var pct = g.total > 0 ? row.amount / g.total * 100 : 0;
-      html += '<div class="rank-row"><div class="rank-top"><div class="rank-name">' +
-        '<span class="nm">' + esc(name) + "</span></div>" +
-        '<div class="rank-amt' + (kind === "income" ? " income" : "") + '">' + fmtMoney(row.amount, c) + "</div></div>" +
-        '<div class="rank-meta">' + row.count + " 笔 · 占该币种" + (kind === "income" ? "收入" : "支出") + " " + pct.toFixed(1) + "%</div></div>";
-    });
-    html += "</div>";
+function defaultStatCurrency() {
+  var latest = null;
+  state.records.forEach(function (r) {
+    if (!latest || String(r.date) > String(latest.date) ||
+        (String(r.date) === String(latest.date) && (r.createdAt || 0) > (latest.createdAt || 0))) latest = r;
   });
-  if (!html) {
-    var emptyTarget = group === "category" ? "类别" : "账户";
-    html = '<div class="card empty">' + iconSVG("pie") +
-      (kind === "income"
-        ? "<p>该周期内暂无收入记录<br>先到「流水」记一笔收入并选择" + emptyTarget + "</p>"
-        : "<p>该周期内暂无支出记录<br>先到「流水」记一笔支出并选择" + emptyTarget + "</p>") + "</div>";
+  return latest && CURRENCIES[latest.currency] ? latest.currency : "HKD";
+}
+function renderStats() {
+  var cur = ui.statCursor;
+  if (!ui.statCurrency || !CURRENCIES[ui.statCurrency]) ui.statCurrency = defaultStatCurrency();
+  var statCur = ui.statCurrency;
+  $all("#stat-currency-seg button").forEach(function (b) { b.classList.toggle("active", b.dataset.currency === statCur); });
+  renderHeaderMonth();
+
+  /* 卡片 1：近 6 个月收支柱状图（以统计游标月为终点） */
+  var months = [];
+  for (var i = 5; i >= 0; i--) {
+    var mm = shiftMonth(cur.y, cur.m, -i);
+    var mk = monthKey(mm.y, mm.m);
+    var inc = 0, exp = 0;
+    state.records.forEach(function (r) {
+      if (r.currency !== statCur || String(r.date).indexOf(mk) !== 0) return;
+      if (r.type === "income") inc = round2(inc + r.amount); else exp = round2(exp + r.amount);
+    });
+    months.push({ y: mm.y, m: mm.m, inc: inc, exp: exp });
   }
+  var maxV = 0;
+  months.forEach(function (x) { maxV = Math.max(maxV, x.inc, x.exp); });
+  var sel = ui.statChartMonth;
+  var selInRange = sel && months.some(function (x) { return x.y === sel.y && x.m === sel.m; });
+  if (!selInRange) {
+    var nowD = new Date();
+    sel = months.filter(function (x) { return x.y === nowD.getFullYear() && x.m === nowD.getMonth() + 1; })[0] || months[months.length - 1];
+    ui.statChartMonth = { y: sel.y, m: sel.m };
+  }
+  var selData = months.filter(function (x) { return x.y === sel.y && x.m === sel.m; })[0];
+  var bars = months.map(function (x) {
+    var ih = maxV > 0 ? Math.max(2, Math.round(x.inc / maxV * 104)) : 2;
+    var eh = maxV > 0 ? Math.max(2, Math.round(x.exp / maxV * 104)) : 2;
+    var isSel = x.y === sel.y && x.m === sel.m;
+    return '<button type="button" class="bar-group' + (isSel ? " selected" : "") + '" data-action="stat-month" data-y="' + x.y + '" data-m="' + x.m + '" aria-label="' + x.y + '年' + x.m + '月收支">' +
+      '<span class="bar-pair">' +
+      '<span class="bar inc" style="height:' + ih + 'px"></span>' +
+      '<span class="bar exp" style="height:' + eh + 'px"></span>' +
+      '</span><span class="bar-month">' + x.m + '月</span></button>';
+  }).join("");
+  var selBal = round2(selData.inc - selData.exp);
+  var chartInfo = '<div class="chart-info"><span class="ci-month">' + selData.y + '年' + selData.m + '月</span>' +
+    '<span class="ci-inc">收入 ' + fmtMoney(selData.inc, statCur) + '</span>' +
+    '<span class="ci-exp">支出 ' + fmtMoney(selData.exp, statCur) + '</span>' +
+    '<span class="ci-bal">结余 ' + (selBal < 0 ? "-" : "") + fmtMoney(Math.abs(selBal), statCur) + '</span></div>';
+  $("#stats-chart").innerHTML =
+    '<div class="card"><div class="chart-title">近6个月收支 · ' + statCur + '</div>' +
+    '<div class="chart-legend"><span><span class="dot inc"></span>收入</span><span><span class="dot exp"></span>支出</span>' +
+    '<span class="legend-hint">点月份看收支</span></div>' +
+    '<div class="bars">' + bars + '</div>' + chartInfo + '</div>';
+
+  /* 卡片 2：分类排行——收入分类卡在支出分类卡上面（与空间一致，两卡都显示金额/占比/进度条） */
+  function rankCard(kind2) {
+    var byCur2 = categoryStats(cur, kind2);
+    var g2 = byCur2[statCur];
+    var title = cur.m + "月" + (kind2 === "income" ? "收入" : "支出") + "分类 · " + statCur;
+    if (!g2 || !Object.keys(g2.rows).length) {
+      return '<div class="card"><div class="stat-cur-title"><span>' + title + '</span>' +
+        '<span class="tot">合计 ' + fmtMoney(0, statCur) + "</span></div>" +
+        '<div class="rank-meta" style="padding:4px 0 2px;">该月暂无记录</div></div>';
+    }
+    var rows = Object.keys(g2.rows).map(function (k) { return g2.rows[k]; });
+    /* 按金额降序，但「其他」不参与排序、永远垫底 */
+    rows.sort(function (a, b) {
+      var ao = a.category === "其他" ? 1 : 0, bo = b.category === "其他" ? 1 : 0;
+      if (ao !== bo) return ao - bo;
+      return b.amount - a.amount;
+    });
+    var h = '<div class="card"><div class="stat-cur-title"><span>' + title + '</span>' +
+      '<span class="tot">合计 ' + fmtMoney(g2.total, statCur) + "</span></div>";
+    rows.forEach(function (row) {
+      var name = row.category || "未分类";
+      var pct = g2.total > 0 ? row.amount / g2.total * 100 : 0;
+      h += '<div class="rank-row"><div class="rank-top"><div class="rank-name">' +
+        '<span class="nm">' + esc(name) + "</span></div>" +
+        '<div class="rank-amt">' + fmtMoney(row.amount, statCur) + " · " + pct.toFixed(1) + "%</div></div>" +
+        '<div class="rank-bar' + (kind2 === "income" ? " income" : "") + '"><i style="width:' + Math.min(100, pct) + '%"></i></div>' +
+        '<div class="rank-meta">' + row.count + " 笔</div></div>";
+    });
+    return h + "</div>";
+  }
+  var html = rankCard("income") + rankCard("expense");
   var listEl = $("#stats-list");
-  listEl.className = kind === "income" ? "kind-income" : "kind-expense";
+  listEl.className = "";
   listEl.innerHTML = html;
 }
 
-/* ---------- 渲染：账户管理（手势卡片，无本月支出 / 欠款 / 按钮） ---------- */
+/* ---------- 渲染：账户管理（手势卡片，每张卡右侧展示该账户所选月份净结余） ---------- */
+var ACCT_TYPE_LABELS = { cash: "现金", debit: "储蓄卡", invest: "投资", credit: "信用卡" };
+function accountMonthNet(acct, y, m) {
+  var mk = monthKey(y, m), net = 0;
+  state.records.forEach(function (r) {
+    if (r.accountId !== acct.id || r.currency !== acct.currency) return;
+    if (String(r.date).indexOf(mk) !== 0) return;
+    net = round2(net + (r.type === "income" ? r.amount : -r.amount));
+  });
+  return net;
+}
 function renderAccounts() {
+  renderHeaderMonth();
+  var sortBtn = $("#acct-sort-btn");
+  if (sortBtn) sortBtn.textContent = ui.acctSortMode ? "完成" : "排序";
+  if (ui.acctSortMode) {
+    var list = sortedAccounts();
+    $("#accounts-list").innerHTML = list.length ? list.map(function (a, i) {
+      return '<div class="acct-sort-row"><span class="nm">' + esc(a.name) + '</span>' +
+        '<span class="cur">' + esc(a.currency) + '</span>' +
+        '<span class="sort-btns">' +
+        '<button type="button" data-action="acct-move" data-id="' + esc(a.id) + '" data-dir="-1"' + (i === 0 ? " disabled" : "") + ' aria-label="上移">↑</button>' +
+        '<button type="button" data-action="acct-move" data-id="' + esc(a.id) + '" data-dir="1"' + (i === list.length - 1 ? " disabled" : "") + ' aria-label="下移">↓</button>' +
+        "</span></div>";
+    }).join("") : '<div class="card empty">' + iconSVG("card") + "<p>还没有账户</p></div>";
+    return;
+  }
   var html = "";
   if (!state.accounts.length) {
-    html = '<div class="card empty">' + iconSVG("card") + "<p>还没有账户<br>点击上方按钮添加账户</p></div>";
+    html = '<div class="card empty">' + iconSVG("card") + "<p>还没有账户<br>点击右上角「添加账户」</p></div>";
   }
-  state.accounts.forEach(function (a) {
-    var cur = CURRENCIES[a.currency] || CURRENCIES.CNY;
-    /* 返现描述为所有账户可选字段：有值即在币种下方小字展示（旧信用卡 type=credit 的描述同样显示） */
-    var desc = a.cashbackDesc
-      ? '<div class="cashback-desc">返现：' + esc(a.cashbackDesc) + "</div>" : "";
+  sortedAccounts().forEach(function (a) {
+    var pending = (typeof syncCfg !== "undefined" && syncCfg && syncCfg.dirty.accounts[a.id]);
+    var subParts = [ACCT_TYPE_LABELS[a.type] || a.type || "账户", a.currency];
+    if (a.cashbackDesc) subParts.push("返现：" + a.cashbackDesc);
+    var pendingTag = pending
+      ? '<span class="pending-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>待同步</span>' : "";
+    var net = accountMonthNet(a, ui.month.y, ui.month.m);
+    var netText = (net < 0 ? "-" : "") + fmtMoney(Math.abs(net), a.currency);
     html += '<div class="swipe" data-acct-id="' + esc(a.id) + '">' +
       '<div class="swipe-actions left"><button type="button" class="act-edit" data-action="edit-account" data-id="' + esc(a.id) + '">编辑</button></div>' +
-      '<div class="swipe-inner"><div class="acct-head"><div>' +
-      '<div class="acct-name">' + esc(a.name) + "</div>" +
-      '<div class="acct-sub">' + cur.symbol + " " + cur.label + "</div>" +
-      desc +
-      "</div></div></div>" +
+      '<div class="swipe-inner acct-card" data-action="edit-account" data-id="' + esc(a.id) + '">' +
+      '<div class="acct-head"><div style="min-width:0;"><div class="acct-name">' + esc(a.name) + "</div>" +
+      '<div class="acct-sub"><span>' + esc(subParts.join(" · ")) + "</span>" + pendingTag + "</div></div>" +
+      '<div class="acct-net"><div class="acct-net-label">' + ui.month.m + '月净结余</div>' +
+      '<div class="acct-net-amt">' + netText + "</div></div></div>" +
+      "</div>" +
       '<div class="swipe-actions right"><button type="button" class="act-del" data-action="delete-account" data-id="' + esc(a.id) + '">删除</button></div>' +
       "</div>";
   });
@@ -1132,10 +1356,6 @@ function openSheet(type) {
   renderSheet();
   $("#sheet").classList.add("open");
   document.body.classList.add("sheet-open");
-  if (type === "rename") {
-    var ri = $("#rename-input");
-    if (ri) setTimeout(function () { ri.focus(); ri.select(); }, 80);
-  }
   if (type === "cat-rename") {
     var ci = $("#cat-rename-input");
     if (ci) setTimeout(function () { ci.focus(); ci.select(); }, 80);
@@ -1152,36 +1372,16 @@ function sheetHead(title) {
     '<button class="close" data-action="sheet-close" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
 }
 
-/* 应用标题自定义（仅页面内标题，manifest 安装名保持静态） */
-var APP_TITLE_KEY = "app_title";
-var DEFAULT_APP_TITLE = "Piggy Bank";
-function getAppTitle() {
-  try { return (localStorage.getItem(APP_TITLE_KEY) || "").trim() || DEFAULT_APP_TITLE; }
-  catch (e) { return DEFAULT_APP_TITLE; }
-}
-function applyAppTitle() {
-  var t = getAppTitle();
-  var h = document.getElementById("app-title");
-  if (h) h.textContent = t;
-  document.title = t;
-}
-function renameSheetHTML() {
-  return sheetHead("修改应用名称") +
-    '<div class="field-label">页面标题（保存在本机；主屏安装名仍为 manifest 中的「Piggy Bank」）</div>' +
-    '<input id="rename-input" class="input" maxlength="20" placeholder="输入新名称" value="' + esc(getAppTitle()) + '">' +
-    '<button class="btn-primary" data-action="save-title">保存名称</button>' +
-    '<button class="btn-danger-ghost" data-action="reset-title">恢复默认「Piggy Bank」</button>';
-}
 function renderSheet() {
   var panel = $("#sheet-panel");
   if (ui.sheet === "record") panel.innerHTML = recordSheetHTML();
   else if (ui.sheet === "budget") panel.innerHTML = budgetEditSheetHTML();
   else if (ui.sheet === "account") panel.innerHTML = accountSheetHTML();
   else if (ui.sheet === "acct-menu") panel.innerHTML = acctMenuSheetHTML();
-  else if (ui.sheet === "rename") panel.innerHTML = renameSheetHTML();
   else if (ui.sheet === "categories") panel.innerHTML = categoriesSheetHTML();
   else if (ui.sheet === "cat-rename") panel.innerHTML = catRenameSheetHTML();
   else if (ui.sheet === "sync") panel.innerHTML = syncSheetHTML();
+  else if (ui.sheet === "sync-choice") panel.innerHTML = syncChoiceSheetHTML();
 }
 
 /* 记账弹层 */
@@ -1196,35 +1396,37 @@ function recordSheetHTML() {
   }).join("");
   var curSeg = CUR_ORDER.map(function (c) {
     var locked = !!d.accountId;
-    return '<button type="button" class="' + (d.currency === c ? "active" : "") + (locked ? " disabled" : "") + '" data-action="record-currency" data-currency="' + c + '">' + CURRENCIES[c].symbol + " " + CURRENCIES[c].label + "</button>";
+    return '<button type="button" class="chip' + (d.currency === c ? " active" : "") + (locked ? " disabled" : "") + '" data-action="record-currency" data-currency="' + c + '">' + CURRENCIES[c].symbol + " " + c + "</button>";
   }).join("");
   var acctChips = '<button type="button" class="chip ' + (!d.accountId ? "active" : "") + '" data-action="record-account" data-id="">不关联</button>' +
-    state.accounts.map(function (a) {
+    sortedAccounts().map(function (a) {
       return '<button type="button" class="chip ' + (d.accountId === a.id ? "active" : "") + '" data-action="record-account" data-id="' + esc(a.id) + '">' +
         esc(a.name) + "</button>";
     }).join("");
   return sheetHead(d.id ? "编辑记录" : "记一笔") +
-    '<div class="seg" style="margin-top:6px">' +
+    '<div class="seg type-toggle" style="margin-top:8px">' +
     '<button type="button" class="' + (d.type === "expense" ? "active" : "") + '" data-action="record-type" data-type="expense">支出</button>' +
     '<button type="button" class="' + (d.type === "income" ? "active" : "") + '" data-action="record-type" data-type="income">收入</button></div>' +
-    '<div class="field-label">金额（' + cur.symbol + "）</div>" +
-    '<div class="amount-row ' + (d.type === "expense" ? "exp" : "inc") + '"><span class="cur">' + cur.symbol + '</span>' +
+    '<div class="amount-row"><span class="cur">' + cur.symbol + '</span>' +
     '<input id="r-amount" type="text" inputmode="decimal" placeholder="0.00" value="' + esc(d.amount) + '"></div>' +
     '<div class="field-label">币种' + (d.accountId ? "（已选账户，随账户锁定）" : "") + '</div>' +
-    '<div class="seg">' + curSeg + "</div>" +
+    '<div class="chips">' + curSeg + "</div>" +
     '<div class="field-label">分类</div><div class="chips">' + catChips + "</div>" +
+    '<div class="cat-custom-row"><input id="r-cat-custom" class="input" maxlength="12" placeholder="自定义分类" value="' + esc(d.customCat || "") + '">' +
+    '<button type="button" data-action="record-cat-custom">添加</button></div>' +
     '<div class="field-label">账户</div><div class="chips">' + acctChips + "</div>" +
     '<div class="field-label">日期</div><input id="r-date" type="date" class="input" value="' + esc(d.date) + '">' +
     '<div class="field-label">备注</div><input id="r-note" class="input" maxlength="40" placeholder="可选，如：午餐、地铁" value="' + esc(d.note) + '">' +
-    '<button class="btn-primary" data-action="save-record">保存记录</button>' +
+    '<button class="btn-primary" data-action="save-record">保存</button>' +
     (d.id ? '<button class="btn-danger-ghost" data-action="delete-record">删除此记录</button>' : "");
 }
 function collectRecordDraft() {
   if (!ui.recordDraft) return;
-  var amt = $("#r-amount"), note = $("#r-note"), date = $("#r-date");
+  var amt = $("#r-amount"), note = $("#r-note"), date = $("#r-date"), cc = $("#r-cat-custom");
   if (amt) ui.recordDraft.amount = amt.value;
   if (note) ui.recordDraft.note = note.value;
   if (date) ui.recordDraft.date = date.value;
+  if (cc) ui.recordDraft.customCat = cc.value;
 }
 
 /* 预算编辑弹层：生效范围（长期/仅本月）+ 总预算（自动合计/手动）+ 分类下拉预算 */
@@ -1307,12 +1509,13 @@ function syncBudgetTotalFromCats() {
   if (st) st.textContent = "已按分类预算合计自动填充；手动修改总预算后将转为手动，不再被分类改动覆盖。";
 }
 
-/* 分类管理弹层：支出 / 收入两段；内置类别仅展示，自定义类别可新增、重命名、删除（纯文字，无类别图标） */
+/* 分类管理弹层：收入分类（上）/ 支出分类（下）两块，名称不带前缀，每块拼音序；
+   仅「其他」兜底不可删改，自定义分类可新增、重命名、删除（与空间一致） */
 function categoriesSheetHTML() {
   function section(kind, title, inputId) {
     var list = allCats(kind).map(function (name) {
       var ops = isBuiltinCat(kind, name)
-        ? '<span class="builtin-tag">内置</span>'
+        ? ""
         : '<span class="cat-op">' +
             '<button type="button" class="op-rename" data-action="cat-rename" data-kind="' + kind + '" data-name="' + esc(name) + '">重命名</button>' +
             '<button type="button" class="op-del" data-action="cat-delete" data-kind="' + kind + '" data-name="' + esc(name) + '">删除</button>' +
@@ -1325,9 +1528,9 @@ function categoriesSheetHTML() {
       '<button type="button" data-action="cat-add" data-kind="' + kind + '">添加</button></div></div>';
   }
   return sheetHead("分类管理") +
-    '<p class="cat-mgmt-tip">内置类别可直接使用，不支持删除或重命名；自定义类别可新增、重命名、删除。删除类别不会删除已有流水，仅从记账可选列表移除，并清除其类别预算。</p>' +
-    section("expense", "支出类别", "cat-new-expense") +
-    section("income", "收入类别", "cat-new-income") +
+    '<p class="cat-mgmt-tip">分类完全由你自定义，「其他」不可删除或重命名。删除类别不会删除已有流水，仅从记账可选列表移除，并清除其类别预算。</p>' +
+    section("income", "收入分类", "cat-new-income") +
+    section("expense", "支出分类", "cat-new-expense") +
     '<button class="btn-primary" data-action="sheet-close">完成</button>';
 }
 function catRenameSheetHTML() {
@@ -1355,11 +1558,11 @@ function acctMenuSheetHTML() {
 function accountSheetHTML() {
   var d = ui.accountDraft;
   var curSeg = CUR_ORDER.map(function (c) {
-    return '<button type="button" class="' + (d.currency === c ? "active" : "") + '" data-action="account-currency" data-currency="' + c + '">' + CURRENCIES[c].symbol + " " + CURRENCIES[c].label + "</button>";
+    return '<button type="button" class="chip' + (d.currency === c ? " active" : "") + '" data-action="account-currency" data-currency="' + c + '">' + CURRENCIES[c].symbol + " " + c + "</button>";
   }).join("");
   return sheetHead(d.id ? "编辑账户" : "新增账户") +
     '<div class="field-label">账户名称</div><input id="a-name" class="input" maxlength="20" placeholder="如：现金 / 储蓄卡 / 券商账户 / 信用卡" value="' + esc(d.name) + '">' +
-    '<div class="field-label">币种</div><div class="seg">' + curSeg + "</div>" +
+    '<div class="field-label">币种</div><div class="chips">' + curSeg + "</div>" +
     '<div class="field-label">返现描述（可选）</div>' +
     '<input id="a-cashback" class="input" maxlength="40" placeholder="如：餐饮返现 1%，每月上限 ¥100" value="' + esc(d.cashbackDesc || "") + '">' +
     '<button class="btn-primary" data-action="save-account">保存账户</button>' +
@@ -1414,7 +1617,12 @@ function importData(file) {
         categories: normalizeCategories(d.categories),
         budgetDefaults: normalizeBudgetDefaults(d.budgetDefaults)
       };
-      if (!saveState()) { state = previousState; renderAll(); throw new Error("storage unavailable"); }
+      _suppressMissingTombstones = true;
+      _suppressVersionBump = true;
+      var savedOk = saveState();
+      _suppressMissingTombstones = false;
+      _suppressVersionBump = false;
+      if (!savedOk) { state = previousState; renderAll(); throw new Error("storage unavailable"); }
       renderAll();
       toast("导入成功（异常记录已自动过滤）");
     } catch (e) { toast("导入失败：文件格式不正确"); }
@@ -1423,8 +1631,14 @@ function importData(file) {
 }
 function clearData() {
   if (!window.confirm("确定清空全部流水、预算、账户与自定义分类吗？此操作不可恢复，建议先导出备份。")) return;
+  var clearPayload = exportStateToSheetPayload(false);
+  SYNC_KINDS.forEach(function (kind) {
+    clearPayload[kind].forEach(function (item) { markTombstone(kind, syncItemKey(kind, item), item); });
+  });
   state = emptyState();
+  _suppressMissingTombstones = true;
   saveState();
+  _suppressMissingTombstones = false;
   renderAll();
   toast("已清空全部数据");
 }
@@ -1443,44 +1657,40 @@ document.addEventListener("click", function (e) {
   }
   if (act === "sheet-close") { closeSheet(); return; }
 
-  if (act === "rename-title") { openSheet("rename"); return; }
-  if (act === "save-title") {
-    var ri = $("#rename-input");
-    var nv = (ri && ri.value || "").trim();
-    if (!nv) { toast("名称不能为空"); return; }
-    try { localStorage.setItem(APP_TITLE_KEY, nv); } catch (e) {}
-    applyAppTitle(); closeSheet(); toast("已更新名称");
-    return;
-  }
-  if (act === "reset-title") {
-    try { localStorage.removeItem(APP_TITLE_KEY); } catch (e) {}
-    applyAppTitle(); closeSheet(); toast("已恢复默认名称");
-    return;
-  }
-
   if (act === "month-prev" || act === "month-next") {
-    ui.month = shiftMonth(ui.month.y, ui.month.m, act === "month-prev" ? -1 : 1);
-    renderRecords(); renderBudget();
+    var delta = act === "month-prev" ? -1 : 1;
+    if (ui.route === "stats") {
+      ui.statCursor = shiftMonth(ui.statCursor.y, ui.statCursor.m, delta);
+      renderStats();
+    } else {
+      ui.month = shiftMonth(ui.month.y, ui.month.m, delta);
+      renderRecords(); renderBudget(); renderAccounts();
+    }
     return;
   }
-  if (act === "stat-period") {
-    ui.statPeriod = el.dataset.period;
+  if (act === "record-filter") {
+    ui.recordTypeFilter = el.dataset.filter || "all";
+    renderRecords();
+    return;
+  }
+  if (act === "conflict-dismiss") {
+    ui.conflictDismissedAt = Date.now();
+    renderConflictBanner();
+    return;
+  }
+  if (act === "add-budget") {
+    var mkNow = monthKey(ui.month.y, ui.month.m);
+    var target = CUR_ORDER.filter(function (c) { return resolveBudget(mkNow, c).source === "none"; })[0] || "CNY";
+    openBudgetEditor(target);
+    return;
+  }
+  if (act === "stat-currency") {
+    ui.statCurrency = el.dataset.currency;
     renderStats();
     return;
   }
-  if (act === "stat-kind") {
-    ui.statKind = el.dataset.kind;
-    renderStats();
-    return;
-  }
-  if (act === "stat-group") {
-    ui.statGroup = el.dataset.group;
-    renderStats();
-    return;
-  }
-  if (act === "stat-prev" || act === "stat-next") {
-    if (ui.statPeriod === "month") ui.statCursor = shiftMonth(ui.statCursor.y, ui.statCursor.m, act === "stat-prev" ? -1 : 1);
-    else ui.statCursor.y += act === "stat-prev" ? -1 : 1;
+  if (act === "stat-month") {
+    ui.statChartMonth = { y: Number(el.dataset.y), m: Number(el.dataset.m) };
     renderStats();
     return;
   }
@@ -1494,7 +1704,7 @@ document.addEventListener("click", function (e) {
   if (act === "open-record") {
     var r = state.records.filter(function (x) { return x.id === el.dataset.id; })[0];
     if (!r) return;
-    ui.recordDraft = { id: r.id, type: r.type, amount: String(r.amount), currency: r.currency, category: r.category, accountId: typeof r.accountId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(r.accountId) ? r.accountId : null, date: r.date, note: r.note || "", createdAt: r.createdAt };
+    ui.recordDraft = { id: r.id, type: r.type, amount: String(r.amount), currency: r.currency, category: r.category, accountId: typeof r.accountId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(r.accountId) ? r.accountId : null, accountName: r.accountName || "", date: r.date, note: r.note || "", createdAt: r.createdAt };
     openSheet("record");
     return;
   }
@@ -1515,6 +1725,16 @@ document.addEventListener("click", function (e) {
   if (act === "record-cat") {
     collectRecordDraft();
     ui.recordDraft.category = el.dataset.cat;
+    ui.recordDraft.customCat = "";
+    renderSheet();
+    return;
+  }
+  if (act === "record-cat-custom") {
+    collectRecordDraft();
+    var customName = (ui.recordDraft.customCat || "").trim();
+    if (!customName) { toast("请输入自定义分类"); return; }
+    if (customName.length > 12) { toast("类别名称最长 12 个字"); return; }
+    ui.recordDraft.category = customName;
     renderSheet();
     return;
   }
@@ -1531,13 +1751,23 @@ document.addEventListener("click", function (e) {
   if (act === "save-record") {
     collectRecordDraft();
     var d = ui.recordDraft;
+    var customCatName = (d.customCat || "").trim();
+    if (customCatName) {
+      if (customCatName.length > 12) { toast("类别名称最长 12 个字"); return; }
+      d.category = customCatName;
+      if (allCats(d.type).indexOf(customCatName) < 0) {
+        if (!Array.isArray(state.categories[d.type])) state.categories[d.type] = [];
+        state.categories[d.type].push(customCatName);
+        clearTombstone("categories", d.type + "|" + customCatName);
+      }
+    }
     var amt = parseAmount(d.amount);
     if (!(amt > 0)) { toast("请输入正确金额"); return; }
     if (!d.date) { toast("请选择日期"); return; }
     var rec = {
       id: d.id || uid(), type: d.type, amount: round2(amt), currency: d.currency,
       category: d.category, note: (d.note || "").trim(), date: d.date,
-      accountId: d.accountId || null, createdAt: d.createdAt || Date.now(),
+      accountId: d.accountId || null, accountName: d.accountId ? ((getAccount(d.accountId) || {}).name || d.accountName || "") : (d.accountName || ""), createdAt: d.createdAt || Date.now(),
       updatedAt: Date.now()
     };
     clearTombstone("records", rec.id);
@@ -1551,7 +1781,8 @@ document.addEventListener("click", function (e) {
   if (act === "delete-record") {
     if (!ui.recordDraft || !ui.recordDraft.id) return;
     if (!window.confirm("确定删除这条记录吗？")) return;
-    markTombstone("records", ui.recordDraft.id);
+    var delRec = state.records.filter(function (x) { return x.id === ui.recordDraft.id; })[0];
+    markTombstone("records", ui.recordDraft.id, delRec ? exportStateToSheetPayload(false).records.filter(function (x) { return x.id === delRec.id; })[0] : null);
     state.records = state.records.filter(function (x) { return x.id !== ui.recordDraft.id; });
     saveState(); closeSheet(); renderAll(); toast("已删除");
     return;
@@ -1690,6 +1921,8 @@ document.addEventListener("click", function (e) {
     if (nn === cr.old) { closeSheet(); return; }
     if (allCats(cr.kind).indexOf(nn) >= 0) { toast("已存在同名类别"); return; }
     state.categories[cr.kind] = customCats(cr.kind).map(function (x) { return x === cr.old ? nn : x; });
+    markTombstone("categories", cr.kind + "|" + cr.old, { id: cr.kind + "|" + cr.old, kind: cr.kind, name: cr.old });
+    clearTombstone("categories", cr.kind + "|" + nn);
     /* 同步历史流水分类（仅同收支类型），避免改名后历史记录脱离类别 */
     state.records.forEach(function (r) { if (r.type === cr.kind && r.category === cr.old) r.category = nn; });
     /* 同步类别预算键：budgets[mk][currency + __cats] 内的类别名 */
@@ -1719,7 +1952,7 @@ document.addEventListener("click", function (e) {
   if (act === "cat-delete") {
     var dk = el.dataset.kind === "income" ? "income" : "expense";
     var dn = el.dataset.name;
-    if (isBuiltinCat(dk, dn)) { toast("内置类别不可删除"); return; }
+    if (isBuiltinCat(dk, dn)) { toast("「其他」不可删除"); return; }
     if (!window.confirm("删除自定义类别「" + dn + "」？\n已有流水会保留原分类名（编辑时仍可查看），该类别的类别预算将一并清除。")) return;
     state.categories[dk] = customCats(dk).filter(function (x) { return x !== dn; });
     /* 清除该类别在各月、各币种的类别预算；历史流水的 category 字符串保留 */
@@ -1813,10 +2046,32 @@ document.addEventListener("click", function (e) {
       ? "该账户下有 " + linked + " 笔流水，删除账户后这些流水会保留并转为「未关联账户」，不会删除任何流水。"
       : "该账户下暂无流水。";
     if (!window.confirm(msg)) return;
-    markTombstone("accounts", target.id);
+    markTombstone("accounts", target.id, exportStateToSheetPayload(false).accounts.filter(function (x) { return x.id === target.id; })[0] || null);
     state.accounts = state.accounts.filter(function (x) { return x.id !== target.id; });
     state.records.forEach(function (x) { if (x.accountId === target.id) { x.accountId = null; x.updatedAt = Date.now(); } });
     saveState(); closeSheet(); renderAll(); toast("账户已删除，流水已保留");
+    return;
+  }
+
+  if (act === "toggle-acct-sort") {
+    ui.acctSortMode = !ui.acctSortMode;
+    closeAllSwipes();
+    renderAccounts();
+    return;
+  }
+  if (act === "acct-move") {
+    var order = sortedAccounts();
+    var idx = -1;
+    order.forEach(function (a, i) { if (a.id === el.dataset.id) idx = i; });
+    var dir = Number(el.dataset.dir) || 0;
+    var j = idx + dir;
+    if (idx < 0 || j < 0 || j >= order.length) return;
+    var tmp = order[idx]; order[idx] = order[j]; order[j] = tmp;
+    order.forEach(function (a, i) { a.sortOrder = i; });
+    /* sortOrder 仅本地：不刷 updatedAt、不进待同步队列、不触发自动同步 */
+    _suppressAutoSync = true;
+    try { saveState(); } finally { _suppressAutoSync = false; }
+    renderAccounts();
     return;
   }
 
@@ -1825,19 +2080,36 @@ document.addEventListener("click", function (e) {
   if (act === "export-csv") { exportSheetsCSV(); return; }
   if (act === "import-data") { $("#import-file").click(); return; }
   if (act === "clear-data") { clearData(); return; }
-  if (act === "open-sync") { openSheet("sync"); return; }
+  if (act === "open-sync") { openSheet("sync-choice"); return; }
+  if (act === "open-sync-settings") { openSheet("sync"); return; }
+  if (act === "sync-manual-once") {
+    if (!syncCfg.webAppUrl || !syncCfg.token) { openSheet("sync"); toast("请先填写 Web 应用 URL 和 Token"); return; }
+    syncWithGoogleSheet("sync");
+    return;
+  }
+  if (act === "sync-auto-toggle") {
+    syncCfg.autoSync = !syncCfg.autoSync;
+    syncCfg.autoSyncDefaultV2 = true;
+    saveSyncConfig();
+    if (!syncCfg.autoSync) { clearTimeout(_syncTimer); clearTimeout(_retryTimer); }
+    updateSyncIndicator();
+    renderSheet();
+    toast(syncCfg.autoSync ? "自动同步已开启" : "已切换为手动同步");
+    if (syncCfg.autoSync) scheduleAutoSync(300);
+    return;
+  }
   if (act === "sync-save") { collectSyncDraft(); saveSyncConfig(); updateSyncIndicator(); toast("同步配置已保存"); renderSheet(); return; }
   if (act === "sync-ping") { collectSyncDraft(); saveSyncConfig(); syncWithGoogleSheet("ping"); return; }
   if (act === "sync-now") { collectSyncDraft(); saveSyncConfig(); syncWithGoogleSheet("sync"); return; }
   if (act === "sync-push-overwrite") {
     collectSyncDraft(); saveSyncConfig();
-    if (!window.confirm("确定用本机全部数据覆盖 Google Sheet 吗？（云端多出的记录会被清除）")) return;
+    if (!window.confirm("确定用本机数据覆盖 Google Sheet 吗？云端独有的条目会转为删除墓碑并同步到其他端。")) return;
     syncWithGoogleSheet("push_overwrite");
     return;
   }
   if (act === "sync-pull-overwrite") {
     collectSyncDraft(); saveSyncConfig();
-    if (!window.confirm("确定用 Google Sheet 的数据覆盖本机全部数据吗？（本机未同步的修改会丢失）")) return;
+    if (!window.confirm("确定用 Google Sheet 的数据覆盖本机全部数据吗？本机待同步队列中的修改会丢失。")) return;
     syncWithGoogleSheet("pull_overwrite");
     return;
   }
@@ -1873,6 +2145,13 @@ document.addEventListener("input", function (e) {
   }
 });
 
+/* 流水搜索（分类 / 备注 / 账户） */
+var searchInput = $("#record-search");
+if (searchInput) searchInput.addEventListener("input", function (e) {
+  ui.recordSearch = e.target.value || "";
+  renderRecords();
+});
+
 /* 导入文件选择 */
 $("#import-file").addEventListener("change", function (e) {
   var f = e.target.files[0];
@@ -1886,54 +2165,229 @@ document.addEventListener("keydown", function (e) {
 });
 
 /* ---------- Google Sheet 同步与 CSV 导出 ---------- */
+/* 同步模型（v0.3）：
+ * - 本地优先：所有修改先落 localStorage，并进入持久化待同步队列（dirty），离线不丢。
+ * - 同步顺序：先 pull 云端权威数据（含删除墓碑），逐条合并，再只 push 本地胜出的 dirty 条目。
+ * - 删除 = 墓碑（deleted=true + 新 updatedAt），本地与云端都保留；旧副本 updatedAt 更小，不能复活。
+ * - 冲突：本地 dirty 且云端自上次同步后也改过同一条时记录冲突日志；胜负规则确定性：
+ *   updatedAt 新者胜 -> 平局删除胜 -> 平局按内容稳定排序，避免两端来回翻转。
+ * - 同步进行中产生的新修改不会被响应覆盖：应用云端结果时与当前本地再次合并，剩余 dirty 自动续同步。
+ */
+/* SYNC-CORE-START 纯函数区：tests/sync-merge.test.mjs 会抽取本段直接测试，请勿引用 DOM/localStorage */
+var SYNC_KINDS = ["records", "accounts", "budgets", "categories"];
+function syncItemKey(kind, item) {
+  if (!item) return "";
+  return String(kind === "budgets" ? (item.key || "") : (item.id || ""));
+}
+function stableSyncString(v) {
+  if (v === null || v === undefined) return "null";
+  if (Array.isArray(v)) return "[" + v.map(stableSyncString).join(",") + "]";
+  if (typeof v === "object") {
+    return "{" + Object.keys(v).sort().map(function (k) {
+      return JSON.stringify(k) + ":" + stableSyncString(v[k]);
+    }).join(",") + "}";
+  }
+  return JSON.stringify(v);
+}
+/* 内容哈希：忽略 updatedAt（仅时间变化不算内容变化）与账户扩展字段
+   （openingBalance/archived/sortOrder 在 Sheet 无对应列，服务端无法持久化，
+    若计入哈希会导致该账户永远 dirty；本地保留这些字段，见 applyAuthoritative）。 */
+function syncContentHash(item) {
+  var copy = {};
+  Object.keys(item || {}).forEach(function (k) {
+    if (k === "updatedAt" || k === "openingBalance" || k === "archived" || k === "sortOrder") return;
+    copy[k] = item[k];
+  });
+  var s = stableSyncString(copy);
+  var h = 5381;
+  for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+  return h.toString(36) + "." + s.length;
+}
+/* 确定性胜负规则：返回 >0 表示 a 胜，<0 表示 b 胜，0 表示等价 */
+function compareSyncItems(a, b) {
+  var ua = Number(a && a.updatedAt) || 0;
+  var ub = Number(b && b.updatedAt) || 0;
+  if (ua !== ub) return ua > ub ? 1 : -1;
+  var da = !!(a && a.deleted), db = !!(b && b.deleted);
+  if (da !== db) return da ? 1 : -1;
+  var sa = stableSyncString(a), sb = stableSyncString(b);
+  if (sa === sb) return 0;
+  return sa > sb ? 1 : -1;
+}
+/* 逐条合并。opts: { dirtyKeys:{key:1}, base:{key:{hash,updatedAt}} }
+   冲突定义：本地 dirty（自上次同步后改过）且云端内容也不同于 base 且两边内容不同。 */
+function mergeSyncItems(localItems, remoteItems, kind, opts) {
+  opts = opts || {};
+  var dirtyKeys = opts.dirtyKeys || {};
+  var base = opts.base || {};
+  var map = {}, order = [], conflicts = [], localWinners = [], remoteWinners = [];
+  (remoteItems || []).forEach(function (item) {
+    var k = syncItemKey(kind, item);
+    if (!k) return;
+    if (!map[k]) order.push(k);
+    map[k] = { remote: item };
+  });
+  (localItems || []).forEach(function (item) {
+    var k = syncItemKey(kind, item);
+    if (!k) return;
+    if (!map[k]) { map[k] = {}; order.push(k); }
+    map[k].local = item;
+  });
+  var items = order.map(function (k) {
+    var entry = map[k];
+    if (!entry.remote) { localWinners.push(k); return entry.local; }
+    if (!entry.local) { remoteWinners.push(k); return entry.remote; }
+    var lh = syncContentHash(entry.local), rh = syncContentHash(entry.remote);
+    if (lh === rh) {
+      /* 内容相同：取 updatedAt 较新的一份（吸收服务端时钟钳制等时间修正） */
+      return compareSyncItems(entry.local, entry.remote) >= 0 ? entry.local : entry.remote;
+    }
+    var winnerIsLocal = compareSyncItems(entry.local, entry.remote) > 0;
+    if (dirtyKeys[k] && base[k] && base[k].hash !== rh) {
+      conflicts.push({
+        kind: kind, key: k,
+        winner: winnerIsLocal ? "local" : "remote",
+        localUpdatedAt: Number(entry.local.updatedAt) || 0,
+        remoteUpdatedAt: Number(entry.remote.updatedAt) || 0,
+        localDeleted: !!entry.local.deleted,
+        remoteDeleted: !!entry.remote.deleted
+      });
+    }
+    if (winnerIsLocal) { localWinners.push(k); return entry.local; }
+    remoteWinners.push(k);
+    return entry.remote;
+  });
+  return { items: items, conflicts: conflicts, localWinners: localWinners, remoteWinners: remoteWinners };
+}
+function snapshotSyncPayload(payload) {
+  var snap = {};
+  SYNC_KINDS.forEach(function (kind) {
+    snap[kind] = {};
+    ((payload && payload[kind]) || []).forEach(function (item) {
+      var k = syncItemKey(kind, item);
+      if (k) snap[kind][k] = { hash: syncContentHash(item), updatedAt: Number(item.updatedAt) || 0 };
+    });
+  });
+  return snap;
+}
+/* dirty = 本地内容与上次服务端确认的 base 不同（或 base 中不存在） */
+function computeSyncDirty(payload, base) {
+  var dirty = {};
+  SYNC_KINDS.forEach(function (kind) {
+    dirty[kind] = {};
+    ((payload && payload[kind]) || []).forEach(function (item) {
+      var k = syncItemKey(kind, item);
+      if (!k) return;
+      var b = base && base[kind] ? base[kind][k] : null;
+      if (!b || b.hash !== syncContentHash(item)) dirty[kind][k] = Number(item.updatedAt) || 0;
+    });
+  });
+  return dirty;
+}
+function countSyncDirty(dirty) {
+  var n = 0;
+  SYNC_KINDS.forEach(function (kind) { n += Object.keys((dirty && dirty[kind]) || {}).length; });
+  return n;
+}
+/* SYNC-CORE-END */
+
 var SYNC_KEY = "pwa-ledger-sync-v1";
 var _suppressAutoSync = false;
+var _suppressMissingTombstones = false;
+var _suppressVersionBump = false;
 var _syncTimer = null;
+var _retryTimer = null;
 var _syncInFlight = false;
+var _syncQueued = false;
+var _lastPayloadItems = null;
+var _lastBumpAt = 0;
 var syncCfg = loadSyncConfig();
 
 function emptyTombstones() {
   return { records: {}, accounts: {}, budgets: {}, categories: {} };
 }
+function emptySyncMaps() {
+  return { records: {}, accounts: {}, budgets: {}, categories: {} };
+}
+function pickSyncMaps(src) {
+  var out = emptySyncMaps();
+  SYNC_KINDS.forEach(function (kind) {
+    if (src && src[kind] && typeof src[kind] === "object" && !Array.isArray(src[kind])) out[kind] = src[kind];
+  });
+  return out;
+}
+function defaultSyncConfig() {
+  return {
+    webAppUrl: "", token: "", autoSync: true, autoSyncDefaultV2: true, lastSyncAt: 0,
+    lastStatus: "未配置", lastErr: "", initialized: false,
+    tombstones: emptyTombstones(), tombstoneItems: emptySyncMaps(),
+    dirty: emptySyncMaps(), base: emptySyncMaps(), snapshot: emptySyncMaps(),
+    versions: emptySyncMaps(), snapshotInitialized: false,
+    conflicts: [], retryCount: 0
+  };
+}
 function loadSyncConfig() {
   try {
     var raw = localStorage.getItem(SYNC_KEY);
-    if (!raw) return { webAppUrl: "", token: "", autoSync: false, lastSyncAt: 0, lastStatus: "未配置", lastErr: "", tombstones: emptyTombstones() };
+    if (!raw) return defaultSyncConfig();
     var d = JSON.parse(raw);
-    var tb = d && d.tombstones && typeof d.tombstones === "object" ? d.tombstones : {};
-    return {
-      webAppUrl: String(d.webAppUrl || "").trim(),
-      token: String(d.token || "").trim(),
-      autoSync: !!d.autoSync,
-      lastSyncAt: Number(d.lastSyncAt) || 0,
-      lastStatus: String(d.lastStatus || "未同步"),
-      lastErr: String(d.lastErr || ""),
-      tombstones: {
-        records: tb.records && typeof tb.records === "object" ? tb.records : {},
-        accounts: tb.accounts && typeof tb.accounts === "object" ? tb.accounts : {},
-        budgets: tb.budgets && typeof tb.budgets === "object" ? tb.budgets : {},
-        categories: tb.categories && typeof tb.categories === "object" ? tb.categories : {}
-      }
-    };
+    if (!d || typeof d !== "object") return defaultSyncConfig();
+    var cfg = defaultSyncConfig();
+    cfg.webAppUrl = String(d.webAppUrl || "").trim();
+    cfg.token = String(d.token || "").trim();
+    /* 0.5 起自动同步默认开（与空间一致）：旧配置一次性迁移为开，之后以用户开关为准 */
+    cfg.autoSyncDefaultV2 = d.autoSyncDefaultV2 === true;
+    cfg.autoSync = cfg.autoSyncDefaultV2 ? !!d.autoSync : true;
+    cfg.autoSyncDefaultV2 = true;
+    cfg.lastSyncAt = Number(d.lastSyncAt) || 0;
+    cfg.lastStatus = String(d.lastStatus || "未同步");
+    cfg.lastErr = String(d.lastErr || "");
+    /* 旧版配置没有 initialized：已成功同步过（有 lastSyncAt）视为已初始化，避免升级后误拦 */
+    cfg.initialized = typeof d.initialized === "boolean" ? d.initialized : cfg.lastSyncAt > 0;
+    cfg.tombstones = pickSyncMaps(d.tombstones);
+    cfg.tombstoneItems = pickSyncMaps(d.tombstoneItems);
+    cfg.dirty = pickSyncMaps(d.dirty);
+    cfg.base = pickSyncMaps(d.base);
+    cfg.snapshot = pickSyncMaps(d.snapshot);
+    cfg.versions = pickSyncMaps(d.versions);
+    cfg.snapshotInitialized = !!d.snapshotInitialized;
+    cfg.conflicts = Array.isArray(d.conflicts) ? d.conflicts.slice(0, 20) : [];
+    cfg.retryCount = Number(d.retryCount) || 0;
+    return cfg;
   } catch (e) {
-    return { webAppUrl: "", token: "", autoSync: false, lastSyncAt: 0, lastStatus: "未配置", lastErr: "", tombstones: emptyTombstones() };
+    return defaultSyncConfig();
   }
 }
 function saveSyncConfig() {
   try { localStorage.setItem(SYNC_KEY, JSON.stringify(syncCfg)); } catch (e) {}
 }
-function markTombstone(kind, key) {
+function nextBumpAt() {
+  var now = Date.now();
+  _lastBumpAt = Math.max(now, _lastBumpAt + 1);
+  return _lastBumpAt;
+}
+function markTombstone(kind, key, item) {
   if (!key) return;
   if (!syncCfg.tombstones[kind]) syncCfg.tombstones[kind] = {};
-  syncCfg.tombstones[kind][key] = Date.now();
+  syncCfg.tombstones[kind][key] = nextBumpAt();
+  if (item && typeof item === "object") {
+    if (!syncCfg.tombstoneItems[kind]) syncCfg.tombstoneItems[kind] = {};
+    syncCfg.tombstoneItems[kind][key] = item;
+  }
   saveSyncConfig();
 }
 function clearTombstone(kind, key) {
-  if (!key || !syncCfg.tombstones[kind]) return;
-  if (Object.prototype.hasOwnProperty.call(syncCfg.tombstones[kind], key)) {
+  if (!key) return;
+  var changed = false;
+  if (syncCfg.tombstones[kind] && Object.prototype.hasOwnProperty.call(syncCfg.tombstones[kind], key)) {
     delete syncCfg.tombstones[kind][key];
-    saveSyncConfig();
+    changed = true;
   }
+  if (syncCfg.tombstoneItems[kind] && Object.prototype.hasOwnProperty.call(syncCfg.tombstoneItems[kind], key)) {
+    delete syncCfg.tombstoneItems[kind][key];
+    changed = true;
+  }
+  if (changed) saveSyncConfig();
 }
 function collectSyncDraft() {
   var u = $("#sync-url");
@@ -1948,74 +2402,167 @@ function fmtSyncTime(ts) {
   var d = new Date(ts);
   return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
 }
+function pendingSyncCount() { return countSyncDirty(syncCfg.dirty); }
+function renderConflictBanner() {
+  var el = $("#conflict-banner");
+  if (!el) return;
+  var conflicts = (syncCfg.conflicts || []).filter(function (c) {
+    return (Number(c.at) || 0) > (ui.conflictDismissedAt || 0);
+  });
+  if (!conflicts.length) { el.innerHTML = ""; return; }
+  var kindLabel = { records: "流水", accounts: "账户", budgets: "预算", categories: "分类" };
+  el.innerHTML = '<div class="conflict-banner"><div class="conflict-head"><span>同步冲突（两边都改过同一条）</span>' +
+    '<button type="button" data-action="conflict-dismiss">知道了</button></div>' +
+    conflicts.slice(0, 5).map(function (c) {
+      return "<div>" + esc(kindLabel[c.kind] || c.kind) + " " + esc(c.key) +
+        "：保留" + (c.winner === "local" ? "本机" : "云端") + "版本" +
+        (c.localDeleted || c.remoteDeleted ? "（含删除）" : "") + "</div>";
+    }).join("") + "</div>";
+}
+function syncStatusText() {
+  var configured = !!(syncCfg.webAppUrl && syncCfg.token);
+  var pending = pendingSyncCount();
+  var offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  var mode = syncCfg.autoSync ? "自动同步" : "手动同步";
+  if (_syncInFlight) return "正在同步… · " + mode;
+  if (offline) {
+    if (!pending) return "离线 · 本地记账不受影响 · " + mode;
+    return syncCfg.autoSync
+      ? "离线 · 待同步 " + pending + " 条，联网后自动同步"
+      : "离线 · 待同步 " + pending + " 条 · 手动同步，联网后点「同步」推送";
+  }
+  if (!configured) return (pending ? "待同步 " + pending + " 条 · " : "本地记账 · ") + "未配置云同步 · " + mode;
+  if (syncCfg.lastErr) return "同步失败：" + syncCfg.lastErr + (pending ? " · 待同步 " + pending + " 条" : "") + " · " + mode;
+  if (pending) return syncCfg.autoSync
+    ? "待同步 " + pending + " 条 · 自动同步"
+    : "有 " + pending + " 条改动待同步 · 手动同步，点「同步」推送";
+  if (syncCfg.lastSyncAt) return "已同步 · " + fmtSyncTime(syncCfg.lastSyncAt) + " · " + mode;
+  return "已配置云同步 · 尚未同步 · " + mode;
+}
 function updateSyncIndicator(mode, label) {
   var dot = $("#sync-dot");
   var lb = $("#sync-label");
   if (!dot || !lb) return;
   var configured = !!(syncCfg.webAppUrl && syncCfg.token);
+  var pending = pendingSyncCount();
+  var offline = typeof navigator !== "undefined" && navigator.onLine === false;
   dot.className = "sync-dot";
-  if (mode === "syncing") {
+  if (mode === "syncing" || _syncInFlight) {
     dot.classList.add("syncing");
     lb.textContent = label || "同步中";
-  } else if (mode === "err") {
+  } else if (offline && pending > 0) {
+    dot.classList.add("pending");
+    lb.textContent = label || ("离线 · 待同步 " + pending);
+  } else if (pending > 0 && configured) {
+    dot.classList.add(syncCfg.lastErr ? "err" : "pending");
+    lb.textContent = label || (syncCfg.lastErr ? ("同步失败 · 待同步 " + pending) : ("待同步 " + pending));
+  } else if (mode === "err" || (configured && syncCfg.lastErr)) {
     dot.classList.add("err");
     lb.textContent = label || "同步失败";
-  } else if (mode === "ok" || (configured && syncCfg.lastSyncAt && !syncCfg.lastErr)) {
+  } else if (configured && syncCfg.lastSyncAt) {
     dot.classList.add("ok");
-    lb.textContent = label || "已同步";
-  } else if (configured && syncCfg.lastErr) {
-    dot.classList.add("err");
-    lb.textContent = label || "失败";
+    var d = new Date(syncCfg.lastSyncAt);
+    lb.textContent = label || ("已同步 " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()));
+  } else if (pending > 0) {
+    dot.classList.add("pending");
+    lb.textContent = label || ("待同步 " + pending);
   } else {
     lb.textContent = label || "同步";
   }
+  var pill = $("#sync-pill");
+  if (pill) {
+    pill.title = "上次同步：" + fmtSyncTime(syncCfg.lastSyncAt) + (pending ? " · 待同步 " + pending + " 条" : "");
+    pill.classList.toggle("syncing", mode === "syncing" || _syncInFlight);
+  }
+  var statusLine = $("#sync-status-line");
+  if (statusLine) statusLine.textContent = syncStatusText();
+  renderConflictBanner();
 }
-function scheduleAutoSync() {
-  if (!syncCfg.autoSync || !syncCfg.webAppUrl || !syncCfg.token) return;
+function scheduleAutoSync(delayMs) {
+  if (!syncCfg.autoSync || !syncCfg.webAppUrl || !syncCfg.token) { updateSyncIndicator(); return; }
   clearTimeout(_syncTimer);
   _syncTimer = setTimeout(function () {
     syncWithGoogleSheet("sync", { silent: true });
-  }, 2500);
+  }, typeof delayMs === "number" ? delayMs : 2500);
 }
+function scheduleSyncRetry() {
+  if (!syncCfg.webAppUrl || !syncCfg.token) return;
+  if (!syncCfg.autoSync) return; /* 手动模式：失败不自动重试，只等用户手动同步 */
+  clearTimeout(_retryTimer);
+  var delay = Math.min(300000, 5000 * Math.pow(2, Math.min(syncCfg.retryCount, 6)));
+  _retryTimer = setTimeout(function () {
+    if (navigator.onLine === false) { scheduleSyncRetry(); return; }
+    syncWithGoogleSheet("sync", { silent: true });
+  }, delay);
+}
+
+/* 本地 state -> Sheet 同步载荷。预算/分类在本地 state 中没有逐条 updatedAt，
+   用 syncCfg.versions 保存稳定版本时间；绝不能每次导出都写 Date.now()，
+   否则每次同步都会把本机预算/分类刷成最新，静默覆盖其他端的修改并复活已删分类。 */
 function exportStateToSheetPayload(includeTombstones) {
   var acctNameById = {};
   state.accounts.forEach(function (a) { acctNameById[a.id] = a.name; });
   var now = Date.now();
   var tb = includeTombstones !== false ? syncCfg.tombstones : emptyTombstones();
+  var tbItems = includeTombstones !== false ? syncCfg.tombstoneItems : emptySyncMaps();
+  var fallbackVersion = syncCfg.lastSyncAt || 1;
 
   var accounts = state.accounts.map(function (a) {
-    return {
+    var item = {
       id: a.id, name: a.name, type: a.type || "cash", currency: a.currency,
       cashbackDesc: a.cashbackDesc || "", createdAt: a.createdAt || now,
       updatedAt: a.updatedAt || a.createdAt || now, deleted: false
     };
+    if (typeof a.openingBalance === "number") item.openingBalance = a.openingBalance;
+    if (typeof a.archived === "boolean") item.archived = a.archived;
+    if (typeof a.sortOrder === "number") item.sortOrder = a.sortOrder;
+    return item;
   });
   Object.keys(tb.accounts || {}).forEach(function (id) {
-    accounts.push({ id: id, name: "", type: "cash", currency: "CNY", cashbackDesc: "", createdAt: tb.accounts[id], updatedAt: tb.accounts[id], deleted: true });
+    var prev = tbItems.accounts[id] || {};
+    accounts.push(Object.assign({}, prev, {
+      id: id, name: prev.name || "", type: prev.type || "cash",
+      currency: prev.currency || "CNY", cashbackDesc: prev.cashbackDesc || "",
+      createdAt: prev.createdAt || tb.accounts[id], updatedAt: tb.accounts[id], deleted: true
+    }));
   });
 
   var records = state.records.map(function (r) {
     return {
       id: r.id, date: r.date, type: r.type, amount: r.amount, currency: r.currency,
-      category: r.category, accountId: r.accountId || "", accountName: r.accountId ? (acctNameById[r.accountId] || "") : "",
+      category: r.category,
+      accountId: r.accountId || "",
+      accountName: r.accountId ? (acctNameById[r.accountId] || r.accountName || "") : (r.accountName || ""),
       note: r.note || "", createdAt: r.createdAt || now, updatedAt: r.updatedAt || r.createdAt || now, deleted: false
     };
   });
   Object.keys(tb.records || {}).forEach(function (id) {
-    records.push({ id: id, date: "", type: "expense", amount: 0, currency: "CNY", category: "", accountId: "", accountName: "", note: "", createdAt: tb.records[id], updatedAt: tb.records[id], deleted: true });
+    var prev = tbItems.records[id] || {};
+    records.push(Object.assign({}, prev, {
+      id: id, date: prev.date || "", type: prev.type || "expense",
+      amount: typeof prev.amount === "number" ? prev.amount : 0,
+      currency: prev.currency || "CNY", category: prev.category || "",
+      accountId: prev.accountId || "", accountName: prev.accountName || "",
+      note: prev.note || "", createdAt: prev.createdAt || tb.records[id],
+      updatedAt: tb.records[id], deleted: true
+    }));
   });
 
   var budgets = [];
+  function budgetVersion(key, preferred) {
+    return Number(syncCfg.versions.budgets[key]) || Number(preferred) || fallbackVersion;
+  }
   Object.keys(state.budgetDefaults || {}).forEach(function (c) {
     var def = state.budgetDefaults[c];
     if (!def) return;
-    var uat = def.updatedAt || now;
     if (Number(def.total) > 0) {
-      budgets.push({ key: "DEFAULT|" + c + "|", month: "DEFAULT", currency: c, category: "", amount: round2(def.total), scope: "long", updatedAt: uat, deleted: false });
+      var totalKey = "DEFAULT|" + c + "|";
+      budgets.push({ key: totalKey, month: "DEFAULT", currency: c, category: "", amount: round2(def.total), scope: "long", updatedAt: budgetVersion(totalKey, def.updatedAt), deleted: false });
     }
     Object.keys(def.cats || {}).forEach(function (cat) {
       if (Number(def.cats[cat]) > 0) {
-        budgets.push({ key: "DEFAULT|" + c + "|" + cat, month: "DEFAULT", currency: c, category: cat, amount: round2(def.cats[cat]), scope: "long", updatedAt: uat, deleted: false });
+        var catKey = "DEFAULT|" + c + "|" + cat;
+        budgets.push({ key: catKey, month: "DEFAULT", currency: c, category: cat, amount: round2(def.cats[cat]), scope: "long", updatedAt: budgetVersion(catKey, def.updatedAt), deleted: false });
       }
     });
   });
@@ -2025,63 +2572,156 @@ function exportStateToSheetPayload(includeTombstones) {
     CUR_ORDER.forEach(function (c) {
       var scope = (bm.__scope__ && bm.__scope__[c]) ? bm.__scope__[c] : "custom";
       if (Number(bm[c]) > 0) {
-        budgets.push({ key: mk + "|" + c + "|", month: mk, currency: c, category: "", amount: round2(bm[c]), scope: scope, updatedAt: now, deleted: false });
+        var totalKey = mk + "|" + c + "|";
+        budgets.push({ key: totalKey, month: mk, currency: c, category: "", amount: round2(bm[c]), scope: scope, updatedAt: budgetVersion(totalKey), deleted: false });
       }
       var cats = bm[c + CAT_SUFFIX];
       if (cats && typeof cats === "object") {
         Object.keys(cats).forEach(function (cat) {
           if (Number(cats[cat]) > 0) {
-            budgets.push({ key: mk + "|" + c + "|" + cat, month: mk, currency: c, category: cat, amount: round2(cats[cat]), scope: scope, updatedAt: now, deleted: false });
+            var catKey = mk + "|" + c + "|" + cat;
+            budgets.push({ key: catKey, month: mk, currency: c, category: cat, amount: round2(cats[cat]), scope: scope, updatedAt: budgetVersion(catKey), deleted: false });
           }
         });
       }
     });
   });
   Object.keys(tb.budgets || {}).forEach(function (k) {
+    var prev = tbItems.budgets[k] || {};
     var parts = k.split("|");
-    budgets.push({ key: k, month: parts[0] || "DEFAULT", currency: parts[1] || "CNY", category: parts.slice(2).join("|"), amount: 0, scope: "custom", updatedAt: tb.budgets[k], deleted: true });
+    budgets.push(Object.assign({}, prev, {
+      key: k, month: prev.month || parts[0] || "DEFAULT",
+      currency: prev.currency || parts[1] || "CNY",
+      category: typeof prev.category === "string" ? prev.category : parts.slice(2).join("|"),
+      amount: typeof prev.amount === "number" ? prev.amount : 0,
+      scope: prev.scope || "custom", updatedAt: tb.budgets[k], deleted: true
+    }));
   });
 
   var categories = [];
   ["expense", "income"].forEach(function (k) {
     (state.categories[k] || []).forEach(function (name) {
-      categories.push({ id: k + "|" + name, kind: k, name: name, updatedAt: now, deleted: false });
+      var id = k + "|" + name;
+      categories.push({ id: id, kind: k, name: name, updatedAt: Number(syncCfg.versions.categories[id]) || fallbackVersion, deleted: false });
     });
   });
   Object.keys(tb.categories || {}).forEach(function (id) {
+    var prev = tbItems.categories[id] || {};
     var parts = id.split("|");
-    categories.push({ id: id, kind: parts[0] || "expense", name: parts.slice(1).join("|"), updatedAt: tb.categories[id], deleted: true });
+    categories.push(Object.assign({}, prev, {
+      id: id, kind: prev.kind || parts[0] || "expense",
+      name: typeof prev.name === "string" ? prev.name : parts.slice(1).join("|"),
+      updatedAt: tb.categories[id], deleted: true
+    }));
   });
 
   return { records: records, accounts: accounts, budgets: budgets, categories: categories };
 }
-function applyMergedSheetPayload(data) {
-  var nextAccounts = [];
-  var acctTB = {};
-  (data.accounts || []).forEach(function (a) {
-    if (a.deleted) { acctTB[a.id] = Number(a.updatedAt) || Date.now(); return; }
-    nextAccounts.push(a);
-  });
 
-  var nextRecords = [];
-  var recTB = {};
-  (data.records || []).forEach(function (r) {
-    if (r.deleted) { recTB[r.id] = Number(r.updatedAt) || Date.now(); return; }
-    nextRecords.push(r);
-  });
+/* 每次本地保存后重算待同步队列：
+   - 内容变了但 updatedAt 没变（分类改名连带改流水/预算等）时补 bump，避免旧时间戳输给云端；
+   - 条目消失（删除预算分类、清空类别预算等未显式 markTombstone 的路径）自动补墓碑；
+   - 首次升级只建立快照基线，预算/分类版本取上次同步时间，不把旧数据刷成最新。 */
+function refreshSyncQueue() {
+  if (_suppressAutoSync || typeof syncCfg === "undefined" || !syncCfg) return;
+  var payload = exportStateToSheetPayload(true);
+  if (!syncCfg.snapshotInitialized) {
+    SYNC_KINDS.forEach(function (kind) {
+      payload[kind].forEach(function (item) {
+        var k = syncItemKey(kind, item);
+        if ((kind === "budgets" || kind === "categories") && !syncCfg.versions[kind][k]) {
+          syncCfg.versions[kind][k] = Number(item.updatedAt) || syncCfg.lastSyncAt || 1;
+        }
+      });
+    });
+    payload = exportStateToSheetPayload(true);
+    syncCfg.snapshot = snapshotSyncPayload(payload);
+    syncCfg.snapshotInitialized = true;
+    syncCfg.dirty = computeSyncDirty(payload, syncCfg.base);
+    _lastPayloadItems = payload;
+    saveSyncConfig();
+    updateSyncIndicator();
+    return;
+  }
 
-  var nextBudgets = {};
-  var nextDefaults = {};
-  var budTB = {};
+  var changed = false;
+  if (!_suppressMissingTombstones) {
+    SYNC_KINDS.forEach(function (kind) {
+      var current = {};
+      payload[kind].forEach(function (item) { current[syncItemKey(kind, item)] = item; });
+      Object.keys(syncCfg.snapshot[kind] || {}).forEach(function (k) {
+        if (!current[k] && !(syncCfg.tombstones[kind] && syncCfg.tombstones[kind][k])) {
+          var prev = null;
+          if (_lastPayloadItems) {
+            prev = (_lastPayloadItems[kind] || []).filter(function (x) { return syncItemKey(kind, x) === k; })[0] || null;
+          }
+          markTombstone(kind, k, prev);
+          changed = true;
+        }
+      });
+    });
+    if (changed) payload = exportStateToSheetPayload(true);
+  }
+
+  var bumped = false;
+  SYNC_KINDS.forEach(function (kind) {
+    payload[kind].forEach(function (item) {
+      var k = syncItemKey(kind, item);
+      var prev = syncCfg.snapshot[kind] ? syncCfg.snapshot[kind][k] : null;
+      if (!prev) {
+        /* 新建预算/分类：版本不能停留在上次同步时间，否则会输给云端更新的墓碑 */
+        if (!_suppressVersionBump && (kind === "budgets" || kind === "categories") &&
+            (Number(item.updatedAt) || 0) <= (syncCfg.lastSyncAt || 0)) {
+          syncCfg.versions[kind][k] = nextBumpAt();
+          bumped = true;
+        }
+        return;
+      }
+      if (prev.hash === syncContentHash(item)) return;
+      if (kind === "budgets" || kind === "categories") {
+        if ((Number(item.updatedAt) || 0) <= (Number(prev.updatedAt) || 0)) {
+          syncCfg.versions[kind][k] = nextBumpAt();
+          bumped = true;
+        }
+      } else if ((Number(item.updatedAt) || 0) <= (Number(prev.updatedAt) || 0)) {
+        var ts = nextBumpAt();
+        item.updatedAt = ts;
+        var arr = kind === "records" ? state.records : state.accounts;
+        for (var i = 0; i < arr.length; i++) {
+          if (arr[i].id === k) { arr[i].updatedAt = ts; break; }
+        }
+        bumped = true;
+      }
+    });
+  });
+  if (bumped) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+    payload = exportStateToSheetPayload(true);
+  }
+
+  syncCfg.snapshot = snapshotSyncPayload(payload);
+  syncCfg.dirty = computeSyncDirty(payload, syncCfg.base);
+  _lastPayloadItems = payload;
+  saveSyncConfig();
+  updateSyncIndicator();
+}
+
+/* 云端载荷 -> 本地 state（仅转换，不决定胜负；胜负在 mergeSyncItems 中已定） */
+function payloadToState(data) {
+  var nextAccounts = [], nextRecords = [];
+  (data.accounts || []).forEach(function (a) { if (!a.deleted) nextAccounts.push(a); });
+  (data.records || []).forEach(function (r) { if (!r.deleted) nextRecords.push(r); });
+
+  var nextBudgets = {}, nextDefaults = {};
   (data.budgets || []).forEach(function (b) {
-    if (b.deleted) { budTB[b.key] = Number(b.updatedAt) || Date.now(); return; }
+    if (b.deleted) return;
     var amt = Number(b.amount);
     if (!(amt > 0)) return;
     if (b.month === "DEFAULT") {
       if (!nextDefaults[b.currency]) nextDefaults[b.currency] = { total: 0, cats: {}, updatedAt: 0 };
       if (!b.category) nextDefaults[b.currency].total = round2(amt);
       else nextDefaults[b.currency].cats[b.category] = round2(amt);
-      nextDefaults[b.currency].updatedAt = Math.max(nextDefaults[b.currency].updatedAt, Number(b.updatedAt) || Date.now());
+      nextDefaults[b.currency].updatedAt = Math.max(nextDefaults[b.currency].updatedAt, Number(b.updatedAt) || 0);
     } else if (/^\d{4}-(0[1-9]|1[0-2])$/.test(b.month)) {
       if (!nextBudgets[b.month]) nextBudgets[b.month] = {};
       if (!nextBudgets[b.month].__scope__) nextBudgets[b.month].__scope__ = {};
@@ -2095,55 +2735,123 @@ function applyMergedSheetPayload(data) {
   });
 
   var nextCats = { expense: [], income: [] };
-  var catTB = {};
   (data.categories || []).forEach(function (c) {
-    if (c.deleted) { catTB[c.id] = Number(c.updatedAt) || Date.now(); return; }
+    if (c.deleted) return;
     var k = c.kind === "income" ? "income" : "expense";
     if (c.name && !isBuiltinCat(k, c.name) && nextCats[k].indexOf(c.name) < 0) nextCats[k].push(c.name);
   });
 
+  return {
+    records: normalizeRecords(nextRecords),
+    accounts: normalizeAccounts(nextAccounts),
+    budgets: normalizeBudgets(nextBudgets),
+    budgetDefaults: normalizeBudgetDefaults(nextDefaults),
+    categories: normalizeCategories(nextCats)
+  };
+}
+/* 本地 state 无法表示的云端条目（内置分类、金额<=0 的存活预算/流水、无名存活账户）
+   不进入本地快照，避免下次 refreshSyncQueue 把“消失”误判为本地删除而补墓碑。 */
+function representablePayload(payload) {
+  var out = {};
+  SYNC_KINDS.forEach(function (kind) {
+    out[kind] = ((payload && payload[kind]) || []).filter(function (item) {
+      if (item.deleted) return true;
+      if (kind === "categories") return !!item.name && !isBuiltinCat(item.kind === "income" ? "income" : "expense", item.name);
+      if (kind === "budgets" || kind === "records") return Number(item.amount) > 0;
+      if (kind === "accounts") return !!String(item.name || "").trim();
+      return true;
+    });
+  });
+  return out;
+}
+function recordConflicts(conflicts) {
+  if (!conflicts || !conflicts.length) return;
+  var seen = {};
+  syncCfg.conflicts.forEach(function (c) { seen[c.kind + "|" + c.key + "|" + c.localUpdatedAt + "|" + c.remoteUpdatedAt] = 1; });
+  conflicts.forEach(function (c) {
+    var id = c.kind + "|" + c.key + "|" + c.localUpdatedAt + "|" + c.remoteUpdatedAt;
+    if (!seen[id]) {
+      syncCfg.conflicts.unshift(Object.assign({ at: Date.now() }, c));
+      seen[id] = 1;
+    }
+  });
+  syncCfg.conflicts = syncCfg.conflicts.slice(0, 20);
+}
+/* 应用服务端权威数据：与当前本地再次合并（保住同步进行中的新修改），
+   base 更新为服务端确认状态，剩余 dirty 留在队列中等待续同步。 */
+function applyAuthoritative(data, opts) {
+  opts = opts || {};
+  var remote = {
+    records: data.records || [], accounts: data.accounts || [],
+    budgets: data.budgets || [], categories: data.categories || []
+  };
+  var local = exportStateToSheetPayload(true);
+  var merged = {}, allConflicts = (opts.conflicts || []).slice();
+  SYNC_KINDS.forEach(function (kind) {
+    if (opts.forceRemote) {
+      merged[kind] = remote[kind].slice();
+    } else {
+      var dirtyKeys = {};
+      Object.keys(syncCfg.dirty[kind] || {}).forEach(function (k) { dirtyKeys[k] = 1; });
+      var res = mergeSyncItems(local[kind], remote[kind], kind, { dirtyKeys: dirtyKeys, base: syncCfg.base[kind] || {} });
+      merged[kind] = res.items;
+      allConflicts = allConflicts.concat(res.conflicts);
+    }
+  });
+  /* 账户扩展字段 Sheet 无列可存：服务端回传缺失/默认值时保留本地值，不被清掉 */
+  var localAcctById = {};
+  local.accounts.forEach(function (a) { localAcctById[a.id] = a; });
+  merged.accounts = merged.accounts.map(function (a) {
+    var la = localAcctById[a.id];
+    if (!la) return a;
+    var copy = Object.assign({}, a);
+    if (typeof la.openingBalance === "number" && !(typeof copy.openingBalance === "number" && copy.openingBalance !== 0)) copy.openingBalance = la.openingBalance;
+    if (typeof la.archived === "boolean" && typeof copy.archived !== "boolean") copy.archived = la.archived;
+    if (typeof la.sortOrder === "number" && typeof copy.sortOrder !== "number") copy.sortOrder = la.sortOrder;
+    return copy;
+  });
+
+  merged = representablePayload(merged);
+  recordConflicts(allConflicts);
+
   _suppressAutoSync = true;
   try {
-    state = {
-      records: normalizeRecords(nextRecords),
-      accounts: normalizeAccounts(nextAccounts),
-      budgets: normalizeBudgets(nextBudgets),
-      budgetDefaults: normalizeBudgetDefaults(nextDefaults),
-      categories: normalizeCategories(nextCats)
-    };
-    syncCfg.tombstones = { records: recTB, accounts: acctTB, budgets: budTB, categories: catTB };
-    saveState();
+    state = payloadToState(merged);
+    syncCfg.tombstones = emptyTombstones();
+    syncCfg.tombstoneItems = emptySyncMaps();
+    SYNC_KINDS.forEach(function (kind) {
+      merged[kind].forEach(function (item) {
+        var k = syncItemKey(kind, item);
+        if (item.deleted) {
+          syncCfg.tombstones[kind][k] = Number(item.updatedAt) || Date.now();
+          syncCfg.tombstoneItems[kind][k] = item;
+        }
+        if (kind === "budgets" || kind === "categories") {
+          syncCfg.versions[kind][k] = Number(item.updatedAt) || syncCfg.versions[kind][k] || 1;
+        }
+      });
+    });
+    syncCfg.base = snapshotSyncPayload(remote);
+    syncCfg.snapshot = snapshotSyncPayload(merged);
+    syncCfg.snapshotInitialized = true;
+    syncCfg.dirty = computeSyncDirty(merged, syncCfg.base);
+    _lastPayloadItems = merged;
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
     saveSyncConfig();
   } finally {
     _suppressAutoSync = false;
   }
   renderAll();
+  updateSyncIndicator();
+  return { conflicts: allConflicts, pending: pendingSyncCount() };
 }
-function syncWithGoogleSheet(mode, opts) {
-  opts = opts || {};
-  if (!syncCfg.webAppUrl || !syncCfg.token) {
-    if (!opts.silent) toast("请先填写 Web 应用 URL 和 Token");
-    return;
-  }
-  if (_syncInFlight) return;
-  _syncInFlight = true;
-  updateSyncIndicator("syncing");
-  if (ui.sheet === "sync") renderSheet();
 
-  var action = mode === "ping" ? "ping"
-    : mode === "pull_overwrite" ? "pull"
-    : mode === "push_overwrite" ? "overwrite_remote"
-    : "sync";
+function fetchSyncAction(action, payload) {
   var bodyObj = { token: syncCfg.token, action: action };
-  if (action === "sync" || action === "overwrite_remote") {
-    var payload = exportStateToSheetPayload(action === "sync");
-    bodyObj.records = payload.records;
-    bodyObj.accounts = payload.accounts;
-    bodyObj.budgets = payload.budgets;
-    bodyObj.categories = payload.categories;
+  if (payload) {
+    SYNC_KINDS.forEach(function (kind) { bodyObj[kind] = payload[kind] || []; });
   }
-
-  fetch(syncCfg.webAppUrl, {
+  return fetch(syncCfg.webAppUrl, {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify(bodyObj)
@@ -2152,33 +2860,154 @@ function syncWithGoogleSheet(mode, opts) {
     return res.json();
   }).then(function (json) {
     if (!json || !json.ok) throw new Error((json && json.error) ? json.error : "服务端返回错误");
+    return json;
+  });
+}
+function payloadHasLive(payload) {
+  return SYNC_KINDS.some(function (kind) {
+    return ((payload && payload[kind]) || []).some(function (item) { return !item.deleted; });
+  });
+}
+function syncWithGoogleSheet(mode, opts) {
+  opts = opts || {};
+  if (!syncCfg.webAppUrl || !syncCfg.token) {
+    if (!opts.silent) toast("请先填写 Web 应用 URL 和 Token");
+    return Promise.resolve(false);
+  }
+  if (_syncInFlight) { _syncQueued = true; return Promise.resolve(false); }
+  if (mode !== "ping" && typeof navigator !== "undefined" && navigator.onLine === false) {
+    syncCfg.lastStatus = "离线中，修改已保存在本机待同步队列";
+    saveSyncConfig();
+    updateSyncIndicator();
+    if (!opts.silent) toast(syncCfg.autoSync ? "当前离线，修改已排队，联网后自动同步" : "当前离线，修改已排队，联网后请手动同步");
+    return Promise.resolve(false);
+  }
+  _syncInFlight = true;
+  updateSyncIndicator("syncing");
+  if (ui.sheet === "sync" || ui.sheet === "sync-choice") renderSheet();
+
+  var work;
+  if (mode === "ping") {
+    work = fetchSyncAction("ping").then(function (json) {
+      var cnt = json.counts || {};
+      syncCfg.lastStatus = "连接成功：" + (json.spreadsheetName || "Google Sheet") + "（流水 " + (cnt.Records || 0) + " / 账户 " + (cnt.Accounts || 0) + " / 预算 " + (cnt.Budgets || 0) + " / 分类 " + (cnt.Categories || 0) + "，含删除墓碑）";
+      toast("连接成功");
+      return true;
+    });
+  } else if (mode === "pull_overwrite") {
+    work = fetchSyncAction("pull").then(function (json) {
+      applyAuthoritative(json, { forceRemote: true });
+      syncCfg.initialized = true;
+      syncCfg.lastStatus = "已用云端覆盖本地（流水 " + state.records.length + " / 账户 " + state.accounts.length + "）";
+      if (!opts.silent) toast("已用云端覆盖本地");
+      return true;
+    });
+  } else if (mode === "push_overwrite") {
+    work = fetchSyncAction("overwrite_remote", exportStateToSheetPayload(true)).then(function (json) {
+      applyAuthoritative(json, {});
+      syncCfg.initialized = true;
+      syncCfg.lastStatus = "已上传覆盖云端（云端独有条目转为删除墓碑，未物理清除）";
+      if (!opts.silent) toast("已上传到 Google Sheet");
+      return true;
+    });
+  } else {
+    /* 双向同步：先 pull 合并，再只 push 本地胜出的 dirty 条目 */
+    work = fetchSyncAction("pull").then(function (remoteJson) {
+      var remote = {
+        records: remoteJson.records || [], accounts: remoteJson.accounts || [],
+        budgets: remoteJson.budgets || [], categories: remoteJson.categories || []
+      };
+      var local = exportStateToSheetPayload(true);
+      if (!syncCfg.initialized && payloadHasLive(remote) && payloadHasLive(local) && !opts.confirmedFirstSync) {
+        if (opts.silent) {
+          syncCfg.lastStatus = "首次同步待确认：云端与本机都有数据，请打开同步面板选择合并或覆盖";
+          saveSyncConfig();
+          throw new Error("首次同步需要确认合并方式");
+        }
+        if (!window.confirm("云端和本机都有数据。\n确定：逐条合并两边数据（推荐）。\n取消：不合并，可改用下方“覆盖”按钮。")) {
+          throw new Error("已取消首次合并");
+        }
+      }
+      var pushPayload = { records: [], accounts: [], budgets: [], categories: [] };
+      var conflicts = [];
+      SYNC_KINDS.forEach(function (kind) {
+        var dirtyKeys = {};
+        Object.keys(syncCfg.dirty[kind] || {}).forEach(function (k) { dirtyKeys[k] = 1; });
+        var res = mergeSyncItems(local[kind], remote[kind], kind, { dirtyKeys: dirtyKeys, base: syncCfg.base[kind] || {} });
+        conflicts = conflicts.concat(res.conflicts);
+        var remoteByKey = {};
+        remote[kind].forEach(function (item) { remoteByKey[syncItemKey(kind, item)] = item; });
+        local[kind].forEach(function (item) {
+          var k = syncItemKey(kind, item);
+          if (!dirtyKeys[k]) return;
+          if (res.localWinners.indexOf(k) < 0) return;
+          var r = remoteByKey[k];
+          if (r && syncContentHash(r) === syncContentHash(item)) return;
+          pushPayload[kind].push(item);
+        });
+      });
+      var hasPush = SYNC_KINDS.some(function (kind) { return pushPayload[kind].length > 0; });
+      if (!hasPush) {
+        var applied = applyAuthoritative(remoteJson, { conflicts: conflicts });
+        syncCfg.initialized = true;
+        syncCfg.lastStatus = "双向同步完成（流水 " + state.records.length + " / 账户 " + state.accounts.length + "）" +
+          (applied.conflicts.length ? "，发现 " + applied.conflicts.length + " 处冲突（见同步面板）" : "");
+        if (!opts.silent) toast("同步完成");
+        return true;
+      }
+      return fetchSyncAction("sync", pushPayload).then(function (json) {
+        var applied = applyAuthoritative(json, { conflicts: conflicts.concat(json.conflicts || []) });
+        syncCfg.initialized = true;
+        syncCfg.lastStatus = "双向同步完成（流水 " + state.records.length + " / 账户 " + state.accounts.length + "）" +
+          (applied.conflicts.length ? "，发现 " + applied.conflicts.length + " 处冲突（见同步面板）" : "") +
+          (applied.pending ? "，仍有 " + applied.pending + " 条待同步" : "");
+        if (!opts.silent) toast(applied.conflicts.length ? "同步完成，有冲突需查看" : "同步完成");
+        return true;
+      });
+    });
+  }
+
+  return work.then(function () {
     syncCfg.lastSyncAt = Date.now();
     syncCfg.lastErr = "";
-    if (action === "ping") {
-      var cnt = json.counts || {};
-      syncCfg.lastStatus = "连接成功：" + (json.spreadsheetName || "Google Sheet") + "（流水 " + (cnt.Records || 0) + " / 账户 " + (cnt.Accounts || 0) + " / 预算 " + (cnt.Budgets || 0) + " / 分类 " + (cnt.Categories || 0) + "）";
-      saveSyncConfig();
-      updateSyncIndicator("ok");
-      toast("连接成功");
-    } else {
-      applyMergedSheetPayload(json);
-      syncCfg.lastStatus = (action === "pull" ? "已用云端覆盖本地" : action === "overwrite_remote" ? "已上传覆盖云端" : "双向同步完成") + "（流水 " + state.records.length + " / 账户 " + state.accounts.length + "）";
-      saveSyncConfig();
-      updateSyncIndicator("ok");
-      if (!opts.silent) toast(action === "pull" ? "已用云端覆盖本地" : action === "overwrite_remote" ? "已上传到 Google Sheet" : "同步完成");
-    }
+    syncCfg.retryCount = 0;
+    clearTimeout(_retryTimer);
+    saveSyncConfig();
+    updateSyncIndicator();
+    if (pendingSyncCount() > 0 && syncCfg.autoSync) scheduleAutoSync(800);
+    return true;
   }).catch(function (err) {
     var msg = err && err.message ? err.message : String(err);
     syncCfg.lastErr = msg;
-    syncCfg.lastStatus = "失败：" + msg;
+    if (syncCfg.lastStatus.indexOf("首次同步待确认") !== 0) syncCfg.lastStatus = "失败：" + msg;
     saveSyncConfig();
     updateSyncIndicator("err");
     if (!opts.silent) toast("同步失败：" + msg);
+    if (!/Token|首次|取消/.test(msg)) {
+      syncCfg.retryCount = (syncCfg.retryCount || 0) + 1;
+      saveSyncConfig();
+      scheduleSyncRetry();
+    }
+    return false;
   }).finally(function () {
     _syncInFlight = false;
-    if (ui.sheet === "sync") renderSheet();
+    updateSyncIndicator();
+    if (ui.sheet === "sync" || ui.sheet === "sync-choice") renderSheet();
+    if (_syncQueued) {
+      _syncQueued = false;
+      scheduleAutoSync(300);
+    }
   });
 }
+window.addEventListener("online", function () {
+  updateSyncIndicator();
+  if (syncCfg.autoSync) scheduleAutoSync(500);
+});
+window.addEventListener("offline", function () { updateSyncIndicator(); });
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden && syncCfg.autoSync) scheduleAutoSync(500);
+});
+
 function csvCell(v) {
   var s = v === undefined || v === null ? "" : String(v);
   if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
@@ -2212,41 +3041,70 @@ function exportSheetsCSV() {
   });
   toast("正在导出 4 个 CSV 文件");
 }
+/* 点「同步」先选手动/自动（与空间一致）；连接配置与覆盖等高级操作在同步设置里 */
+function syncChoiceSheetHTML() {
+  var pending = pendingSyncCount();
+  var configured = !!(syncCfg.webAppUrl && syncCfg.token);
+  return sheetHead("同步") +
+    '<div class="sync-status-box">' + esc(syncStatusText()) + "</div>" +
+    (configured ? "" : '<p class="scope-tip">尚未配置云同步，请先在下方「同步设置」填写 Web 应用 URL 和 Token。</p>') +
+    '<button type="button" class="sync-choice-btn" data-action="sync-manual-once">' +
+      (pending ? "手动同步一次（待同步 " + pending + " 条）" : "手动同步一次") + "</button>" +
+    '<div class="sync-choice-row"><div><div class="t">自动同步</div>' +
+    '<div class="d">开启后编辑自动同步，打开应用、回到前台、联网时自动拉取；关闭后只在手动时推送，离线改动照常排队。</div></div>' +
+    '<button type="button" class="switch' + (syncCfg.autoSync ? " on" : "") + '" data-action="sync-auto-toggle" role="switch" aria-checked="' + (syncCfg.autoSync ? "true" : "false") + '" aria-label="自动同步"></button></div>' +
+    '<button type="button" class="btn-ghost-mini" data-action="open-sync-settings">同步设置（连接配置 / 测试 / 覆盖）</button>';
+}
 function syncSheetHTML() {
-  var statusLine = _syncInFlight
-    ? "状态：正在同步…"
-    : "状态：" + esc(syncCfg.lastStatus || "未配置") + "<br>上次同步：" + esc(fmtSyncTime(syncCfg.lastSyncAt));
-  return '<div class="sheet-handle"></div><div class="sheet-head"><h3>Google Sheet 同步</h3><button data-action="sheet-close" aria-label="关闭">×</button></div>' +
-    '<div class="sync-status-box">' + statusLine + "</div>" +
+  var pending = pendingSyncCount();
+  var offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  var statusLine;
+  if (_syncInFlight) statusLine = "状态：正在同步…";
+  else if (offline) statusLine = "状态：离线中" + (pending ? "，有 " + pending + " 条修改已保存在本机队列，联网后自动同步" : "，本地记账不受影响");
+  else statusLine = "状态：" + esc(syncCfg.lastStatus || "未配置") +
+    "<br>待同步：" + pending + " 条 · 上次同步：" + esc(fmtSyncTime(syncCfg.lastSyncAt)) +
+    (syncCfg.lastErr ? "<br>最近错误：" + esc(syncCfg.lastErr) : "");
+  var conflictHtml = "";
+  if (syncCfg.conflicts && syncCfg.conflicts.length) {
+    var kindLabel = { records: "流水", accounts: "账户", budgets: "预算", categories: "分类" };
+    conflictHtml = '<div class="sync-conflicts"><div class="sync-conflicts-title">同步冲突记录（两边都改过同一条，已按更新时间定胜负）</div>' +
+      syncCfg.conflicts.slice(0, 5).map(function (c) {
+        return '<div class="sync-conflict-row">' + esc(kindLabel[c.kind] || c.kind) + " " + esc(c.key) +
+          "：保留" + (c.winner === "local" ? "本机" : "云端") + "版本" +
+          (c.localDeleted || c.remoteDeleted ? "（含删除）" : "") +
+          " · " + esc(fmtSyncTime(c.at)) + "</div>";
+      }).join("") + "</div>";
+  }
+  return sheetHead("Google Sheet 同步") +
+    '<div class="sync-status-box">' + statusLine + "</div>" + conflictHtml +
     '<div class="field-label">Web 应用 URL</div>' +
     '<input type="url" id="sync-url" class="field-input" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(syncCfg.webAppUrl) + '">' +
     '<div class="field-label" style="margin-top:10px;">Token（与 Apps Script 脚本属性 SYNC_TOKEN 一致）</div>' +
     '<input type="password" id="sync-token" class="field-input" placeholder="输入同步密钥" value="' + esc(syncCfg.token) + '">' +
-    '<label class="sync-toggle"><span>自动双向同步（打开时拉取，修改后自动推送）</span><input type="checkbox" id="sync-auto"' + (syncCfg.autoSync ? " checked" : "") + "></label>" +
+    '<label class="sync-toggle"><span>自动同步（编辑后自动推送，打开/回前台/联网时自动拉取；关闭则只手动推送）</span><input type="checkbox" id="sync-auto"' + (syncCfg.autoSync ? " checked" : "") + "></label>" +
     '<div class="sync-actions">' +
       '<button data-action="sync-save">保存配置</button>' +
       '<button data-action="sync-ping">测试连接</button>' +
-      '<button class="primary full" data-action="sync-now">立即双向同步</button>' +
-      '<button data-action="sync-push-overwrite">首次上传覆盖云端</button>' +
-      '<button class="danger" data-action="sync-pull-overwrite">以云端为准覆盖本地</button>' +
+      '<button class="primary full" data-action="sync-now">' + (pending ? "立即同步（待同步 " + pending + " 条）" : "立即双向同步") + "</button>" +
+      '<button data-action="sync-push-overwrite">本机覆盖云端</button>' +
+      '<button class="danger" data-action="sync-pull-overwrite">云端覆盖本机</button>' +
       '<button class="full" data-action="export-csv">导出 Sheet 格式 (4 个 CSV)</button>' +
-    "</div>";
+    "</div>" +
+    '<p class="scope-tip">离线记账会先进入本机待同步队列，联网后自动逐条合并推送；删除以墓碑形式同步，不会因其他端旧数据复活。覆盖按钮仅建议首次接入时使用。</p>';
 }
 
 /* ---------- 启动 ---------- */
 initGestures();
-applyAppTitle();
-var titleEl = $("#app-title");
-if (titleEl) titleEl.addEventListener("keydown", function (e) {
-  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSheet("rename"); }
-});
 window.addEventListener("hashchange", route);
 try { if (!localStorage.getItem(STORE_KEY)) saveState(); } catch (e) {}
+refreshSyncQueue();
 route();
 renderAll();
 updateSyncIndicator();
 if (syncCfg.autoSync && syncCfg.webAppUrl && syncCfg.token) {
   setTimeout(function () { syncWithGoogleSheet("sync", { silent: true }); }, 600);
+} else if (syncCfg.autoSync && pendingSyncCount() > 0 && syncCfg.lastErr) {
+  scheduleSyncRetry();
 }
 
 /* Service Worker：仅 http(s) / localhost 环境注册（file:// 静默跳过） */
