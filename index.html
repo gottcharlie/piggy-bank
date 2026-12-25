@@ -1168,7 +1168,7 @@ function renderStats() {
 }
 
 /* ---------- 渲染：账户管理（手势卡片，每张卡右侧展示该账户所选月份净结余） ---------- */
-var ACCT_TYPE_LABELS = { cash: "现金", debit: "储蓄卡", invest: "投资", credit: "信用卡" };
+var ACCT_TYPE_LABELS = { cash: "现金", debit: "储蓄卡", invest: "投资", credit: "信用卡", card: "信用卡" };
 function accountMonthNet(acct, y, m) {
   var mk = monthKey(y, m), net = 0;
   state.records.forEach(function (r) {

@@ -25,7 +25,7 @@
 
 - `index.html`：应用主页面与全部前端逻辑（原生 HTML / CSS / JS，无构建步骤）
 - `manifest.webmanifest`：PWA 清单文件
-- `sw.js`：Service Worker 离线缓存（当前缓存版本 `v0.5.3`）
+- `sw.js`：Service Worker 离线缓存（当前缓存版本 `v0.5.4`）
 - `tests/sync-merge.test.mjs`：同步合并测试（零依赖，`node tests/sync-merge.test.mjs`）
 - `icons/`：应用图标（512×512、192×192、180×180 Apple Touch Icon、Maskable、SVG）
 - `google-sheets-sync.gs`：Google Apps Script 同步代理脚本
@@ -74,3 +74,7 @@ node tests/sync-merge.test.mjs
 - 颜色收敛：所有收入相关颜色由红色改为主题橙红（与悬浮按钮同色，含深色模式），支出保持绿色；预算进度条统一支出绿色，接近/超支不再变色，超支靠文字提示。
 - 分类「其他」永远排最后、不参与拼音排序（分类管理、记账选项、预算分类、统计分类卡均适用），界面不再展示「兜底」字样。
 - 悬浮记账按钮只显示「+」，改为圆形。
+
+## v0.5.4
+
+- 修复账户类型显示：旧数据 type=card 的信用卡账户此前显示英文 card，现正确显示「信用卡」。
