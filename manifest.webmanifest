@@ -9,7 +9,7 @@
   "background_color": "#F5F6F8",
   "theme_color": "#0F766E",
   "lang": "zh-CN",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "icons": [
     {
       "src": "icons/icon.svg",
