@@ -1,48 +1,33 @@
-# 轻记账
+# Piggy Bank
 
-一款支持人民币、港币、美元独立记账的离线 PWA（渐进式 Web 应用）。数据仅保存在本机浏览器，无需服务器和网络连接。
+纯前端、零依赖的多币种个人记账 PWA，支持离线使用、本地持久化与 Google Sheet 双向同步。
 
-版本：v0.2.0
+## 主要功能
 
-## 功能
+- **多币种独立记账**：支持人民币（`CNY`）、港币（`HKD`）、美元（`USD`）独立记录与统计，不做汇率换算。
+- **流水明细**：按月查看收支汇总与每日明细，支持左滑删除、右滑/长按编辑。
+- **预算比较**：支持总预算与分类预算，区分「长期默认」与「仅本月临时」覆盖。
+- **多维统计**：支持 **月度 / 年度**、**支出 / 收入**、**账户 / 类别** 自由组合统计。
+- **设置与数据管理**：
+  - 账户管理（支持关联币种与返现说明）
+  - 预算快捷设置与自定义分类管理
+  - JSON 完整备份导出 / 导入
+  - 与 Google Sheet 同结构的 **4 表 CSV 导出**（`Records.csv`、`Accounts.csv`、`Budgets.csv`、`Categories.csv`）
+- **Google Sheet 双向同步与 Agent 自动记账**：
+  - 通过 Google Apps Script Web App 实现离线优先双向同步（`id` / `key` + `updatedAt` 合并与软删除）
+  - 支持 Agent 直接向 `Records` 表追加行或调用 `add_record` 接口自动记账
 
-- **记账**：记录支出与收入，支持人民币 / 港币 / 美元；选择账户后自动锁定对应币种，各币种账本独立，不做汇率换算。
-- **账户管理**：新增、编辑、删除账户，可选填写返现描述；删除账户后其流水保留为「未关联账户」。
-- **分类管理**：内置常用收支类别，支持新增、重命名、删除自定义类别；重命名会同步历史流水与类别预算。
-- **预算**：按月设置总预算与分类预算，支持「长期默认」（跨月沿用）与「仅本月」两种生效范围；总预算可按分类合计自动计算或手动指定。
-- **统计**：按账户或类别汇总，支持月度与年度视图。
-- **数据备份**：导出 / 导入备份文件，导入时校验并清洗数据，异常记录自动过滤；支持清空全部数据。
-- **离线与安装**：通过 Service Worker 缓存应用外壳，可安装到主屏幕并离线使用。
+## 文件说明
 
-## 文件结构
+- `index.html`：应用主页面与全部前端逻辑（原生 HTML / CSS / JS，无构建步骤）
+- `manifest.webmanifest`：PWA 清单文件
+- `sw.js`：Service Worker 离线缓存（当前缓存版本 `v0.2.3`）
+- `icons/`：应用图标（512×512、192×192、180×180 Apple Touch Icon、Maskable、SVG）
+- `google-sheets-sync.gs`：Google Apps Script 同步代理脚本
+- `GOOGLE-SHEET-SETUP.md`：Google Sheet 同步部署与 Agent 接入指南
 
-```
-├── index.html              # 应用主页面与全部业务逻辑
-├── sw.js                   # Service Worker，负责离线缓存
-├── manifest.webmanifest    # PWA 安装配置
-└── icons/                  # 应用图标
-    ├── icon.svg
-    ├── icon-192.png
-    ├── icon-512.png
-    ├── icon-maskable-512.png
-    └── apple-touch-icon.png
-```
+## 快速开始
 
-## 部署
-
-1. 将 `index.html`、`sw.js`、`manifest.webmanifest` 和 `icons/` 放在同一网站目录下。
-2. 通过 HTTPS 或 `localhost` 访问（Service Worker 仅在安全上下文中生效）。
-
-无构建步骤，也无外部依赖。首次打开会写入一组示例数据，便于体验。
-
-## 数据存储
-
-- 所有数据保存在浏览器 `localStorage`，不上传、不同步。
-- 清除浏览器站点数据会删除全部账本，建议定期导出备份。
-- 升级后如旧 Service Worker 仍在控制页面，可关闭并重新打开网站，或在浏览器站点设置中清除该站点缓存。
-
-## 说明
-
-- 已通过 JavaScript 语法检查、Service Worker 语法检查、manifest 校验与图标文件存在性检查。
-- 未在真实 iOS / Android 浏览器及不同托管服务器环境下执行端到端安装测试。
-> （注：部分内容由豆包 AI 生成）
+1. 将项目部署到任意静态托管（如 GitHub Pages、Cloudflare Pages、Vercel）或本地 HTTP 服务。
+2. 在手机浏览器打开后，可「添加到主屏幕」作为独立 PWA 使用。
+3. 如需启用云同步与 Agent 自动记账，请参考 [GOOGLE-SHEET-SETUP.md](GOOGLE-SHEET-SETUP.md) 完成 Apps Script 部署并在 App 顶部「同步」或「设置 → 数据与备份 → Google Sheet 同步」中配置。
